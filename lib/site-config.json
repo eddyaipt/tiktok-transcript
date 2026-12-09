@@ -774,13 +774,6 @@
     "requiresBilling": false
   },
   "publicSalesAllowed": false,
-  "freeFirstLaunch": {
-    "reason": "no_domain",
-    "deferred": [
-      "own_domain",
-      "google_sign_in"
-    ]
-  },
   "runtimePrivacy": {
     "analytics": "aggregate",
     "requiresConsent": false
@@ -840,5 +833,12 @@
     "https://fonts.googleapis.com/css2?family=Fraunces:wght@400;700&display=swap"
   ],
   "ogImage": null,
-  "brandLogo": "/brand/logo.svg"
+  "brandLogo": "/brand/logo.svg",
+  "freeFirstLaunch": {
+    "reason": "no_domain",
+    "deferred": [
+      "own_domain",
+      "google_sign_in"
+    ]
+  }
 }

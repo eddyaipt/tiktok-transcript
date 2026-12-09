@@ -147,8 +147,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       id="tool"
       data-state={phase === "working" ? "working" : lines.length ? "success" : phase === "error" ? "error" : "idle"}
       data-tool="tiktok-transcript"
-      data-capability="tiktok-transcript"
-      data-operation="tool-spec"
     >
       <div className="tool-fields">
         <label className="field">
