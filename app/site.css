@@ -22,7 +22,9 @@
   --radius-control: 10px;
   --type-display: clamp(2rem, 4vw, 3.1rem);
   --measure: 68ch;
-  --edge: min(1120px, calc(100% - 2rem));
+  --edge: min(1200px, 100%);
+  --gutter: clamp(16px, 4vw, 32px);
+  --container: 1200px;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -38,9 +40,11 @@ img { max-width: 100%; }
 }
 .skip:focus { top: 0.5rem; }
 
+.site-header { width: 100%; }
 .bar {
   display: flex; align-items: center; gap: 1rem;
-  width: 100%; margin: 0; padding: 0.85rem 0;
+  width: min(1200px, 100%); margin: 0 auto;
+  padding: 0.85rem clamp(16px, 4vw, 32px); box-sizing: border-box;
 }
 .brand { color: var(--text); text-decoration: none; font-weight: 650; letter-spacing: -0.02em; }
 .nav { display: flex; gap: 1rem; margin-left: auto; }
@@ -49,12 +53,21 @@ img { max-width: 100%; }
 .menu { display: none; }
 
 .foot { margin-top: var(--space-section); padding: 2rem 0 2.5rem; background: var(--surface-alt); }
-.foot-grid { width: var(--edge); margin: 0 auto; display: grid; gap: 1.25rem; }
+.foot-grid, .foot p {
+  width: min(1200px, 100%); margin-left: auto; margin-right: auto;
+  padding-left: clamp(16px, 4vw, 32px); padding-right: clamp(16px, 4vw, 32px);
+  box-sizing: border-box;
+}
+.foot-grid { display: grid; gap: 1.25rem; }
 .foot a { color: var(--text); text-decoration: none; margin-right: 1rem; display: inline-block; min-height: 44px; line-height: 44px; }
-.foot p { width: var(--edge); margin: 1rem auto 0; padding: 0; color: var(--text-muted); font-size: 0.9rem; }
+.foot p { margin-top: 1rem; color: var(--text-muted); font-size: 0.9rem; }
 .soon { margin: 0; min-height: 44px; display: flex; align-items: center; color: var(--text-muted); font-weight: 650; }
 
-.ss-container { width: var(--edge); margin: 0 auto; padding: 0; }
+.ss-container {
+  width: min(1200px, 100%); margin: 0 auto;
+  padding-left: clamp(16px, 4vw, 32px); padding-right: clamp(16px, 4vw, 32px);
+  box-sizing: border-box;
+}
 .page-lead { padding: 1.5rem 0 0.5rem; }
 .page-lead h1 { font-size: var(--type-display); margin: 0 0 0.6rem; line-height: 1.12; }
 .page-lead p { max-width: var(--measure); color: var(--text-muted); margin: 0 0 1rem; }
@@ -171,4 +184,6 @@ img { max-width: 100%; }
   html { scroll-behavior: auto; }
 }
 
-.site-header { width: var(--edge); margin: 0 auto; padding: 0; }
+.site-header { width: 100%; margin: 0; padding: 0; }
+.site-header .bar { width: min(1200px, 100%); margin: 0 auto; padding: 0.85rem clamp(16px, 4vw, 32px); box-sizing: border-box; }
+p.ss-container { width: 100%; max-width: var(--container, 1200px); margin-inline: auto; padding-inline: var(--gutter, clamp(16px, 4vw, 32px)); box-sizing: border-box; }

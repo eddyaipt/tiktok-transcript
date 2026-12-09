@@ -10,8 +10,8 @@ export function MethodologyPage({ content, route, config }: NativeRouteProps) {
         <p>{renderCopy(content.heroText)}</p>
       </div>
       <Sections sections={sections} />
-      <p className="ss-container">
-        <a className="btn primary" href="/">
+      <p className="ss-container end">
+        <a className="btn primary" href="/#tool">
           Get a transcript
         </a>
       </p>
