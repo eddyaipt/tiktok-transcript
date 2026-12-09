@@ -47,6 +47,10 @@ export function PricingPage({ route, config }: NativeRouteProps) {
   const free = items.find((item) => item.title === "Free");
   const pack = items.find((item) => item.title === "200 minutes");
   const yearly = period === "year";
+  const creator = items.find((item) => item.title === "Creator");
+  const creatorYear = items.find((item) => item.title === "Creator yearly");
+  const studio = items.find((item) => item.title === "Studio");
+  const studioYear = items.find((item) => item.title === "Studio yearly");
 
   return (
     <PageShell currentPath={route.path} config={config}>
@@ -69,23 +73,14 @@ export function PricingPage({ route, config }: NativeRouteProps) {
           </div>
           <div className="plan-grid">
             {free ? <PlanCard item={free} href="/" /> : null}
-            <PlanCard
-              item={items.find((item) => item.title === "Creator")}
-              yearlyNote={items.find((item) => item.title === "Creator yearly")}
-              yearly={yearly}
-              recommended
-            />
-            <PlanCard
-              item={items.find((item) => item.title === "Studio")}
-              yearlyNote={items.find((item) => item.title === "Studio yearly")}
-              yearly={yearly}
-            />
+            <PlanCard item={creator} recommended={!yearly} />
+            <PlanCard item={studio} />
           </div>
-          {pack ? (
-            <div className="plan-grid pack-row">
-              <PlanCard item={pack} />
-            </div>
-          ) : null}
+          <div className="plan-grid yearly-grid">
+            <PlanCard item={creatorYear} />
+            <PlanCard item={studioYear} />
+            {pack ? <PlanCard item={pack} /> : null}
+          </div>
         </div>
       </section>
 
@@ -125,7 +120,7 @@ export function PricingPage({ route, config }: NativeRouteProps) {
           <p>{faqSection?.body}</p>
           <div className="faq">
             {faqs.map((item) => (
-              <details key={item.question}>
+              <details key={item.question} open>
                 <summary>{item.question}</summary>
                 <p>{rich(item.answer)}</p>
               </details>
@@ -139,54 +134,30 @@ export function PricingPage({ route, config }: NativeRouteProps) {
 
 function PlanCard({
   item,
-  yearlyNote,
+  yearlyItem,
   yearly,
   recommended,
   href,
 }: {
   item?: Item;
-  yearlyNote?: Item;
+  yearlyItem?: Item;
   yearly?: boolean;
   recommended?: boolean;
   href?: string;
 }) {
   if (!item) return null;
-  const label = CTA[item.title] ?? item.title;
-  const yearlyLabel = yearlyNote ? CTA[yearlyNote.title] : undefined;
-  const monthly = splitOffer(item.body);
-  const annual = yearlyNote ? splitOffer(yearlyNote.body) : null;
-  const headline = yearly && annual ? annual.price : monthly.price;
-  const aside = yearly && annual ? monthly.price : annual?.price;
+  const shown = yearly && yearlyItem ? yearlyItem : item;
+  const label = CTA[shown.title] ?? shown.title;
   return (
     <article className={recommended ? "plan rec" : "plan"}>
-      <h3>{item.title}</h3>
-      {yearlyNote ? <h4>{yearlyNote.title}</h4> : null}
+      <h3>{shown.title}</h3>
       {recommended ? <p className="mark">Recommended</p> : null}
-      <p className="price">{headline}</p>
-      {aside ? <p className={yearly ? "price alt" : "price alt on"}>{aside}</p> : null}
-      <ul>
-        {monthly.facts.map((bit) => (
-          <li key={bit}>{bit}</li>
-        ))}
-        {annual?.facts.map((bit) => (
-          <li key={bit}>{bit}</li>
-        ))}
-      </ul>
+      <p className="offer">{shown.body}</p>
       {href ? (
-        <a className="btn" href={href}>{yearly && yearlyLabel ? yearlyLabel : label}</a>
+        <a className="btn" href={href}>{label}</a>
       ) : (
-        <p className="soon">{yearly && yearlyLabel ? yearlyLabel : label}</p>
+        <p className="soon">{label}</p>
       )}
-      {yearlyLabel && yearlyLabel !== label ? (
-        <p className="period-label">{yearly ? label : yearlyLabel}</p>
-      ) : null}
     </article>
   );
-}
-
-function splitOffer(body: string) {
-  const sentences = body.split(/(?<=\.)\s+/).map((part) => part.trim()).filter(Boolean);
-  const price = sentences.find((part) => part.startsWith("$"))?.replace(/\.\s*$/, "") ?? "";
-  const facts = sentences.filter((part) => !part.startsWith("$"));
-  return { price, facts };
 }
