@@ -1,0 +1,92 @@
+{
+  "title": "Tiktok Transcript: About this tool",
+  "description": "Tiktok Transcript is for people who need spoken words from a public TikTok link. It is independent, not affiliated with TikTok or ByteDance.",
+  "h1": "About this TikTok transcript tool",
+  "heroText": "Tiktok Transcript is for people who need the spoken words from a public TikTok link.",
+  "ctas": [
+    {
+      "label": "Get a transcript",
+      "href": "/",
+      "primary": true
+    },
+    {
+      "label": "See how it's made",
+      "href": "/methodology/",
+      "primary": false
+    }
+  ],
+  "sections": [
+    {
+      "id": "how-a-result-is-made",
+      "title": "How a result is made",
+      "body": "It reads one public TikTok link and returns timestamped lines as TXT, SRT, or VTT. The free result is made on your device and that file is never uploaded; each cloud audio minute sends your input to this site's server for a stronger cloud model.",
+      "items": [
+        {
+          "title": "Free path",
+          "body": "No sign-in and no count on that device path."
+        },
+        {
+          "title": "Paid path",
+          "body": "Allowances for that paid path are on [pricing](/pricing/)."
+        },
+        {
+          "title": "Nothing to read",
+          "body": "Private videos and a live video give the tool no public speech to transcribe."
+        }
+      ]
+    },
+    {
+      "id": "left-out",
+      "title": "What it leaves out",
+      "body": "These jobs are left out on purpose, even when the link is public and the audio is clear.",
+      "items": [
+        {
+          "title": "No video file",
+          "body": "You do not get a saved clip, a watermark removal, or a post sent back to TikTok."
+        },
+        {
+          "title": "No rewrite",
+          "body": "The lines stay as said. They are not shortened into a brief."
+        },
+        {
+          "title": "No publishing desk",
+          "body": "The site does not place the lines on the picture or publish them for you."
+        }
+      ]
+    },
+    {
+      "id": "who-runs-it",
+      "title": "Who runs it",
+      "body": "Tiktok Transcript is an independent site run by its owner, not affiliated with TikTok or ByteDance. Reach the owner through the form on the [contact page](/contact/)."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://site.example/about/",
+        "url": "https://site.example/about/",
+        "name": "Tiktok Transcript: About this tool",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "Tiktok Transcript",
+          "url": "https://site.example/"
+        }
+      },
+      {
+        "@type": "Article",
+        "headline": "About this TikTok transcript tool",
+        "author": {
+          "@type": "Organization",
+          "name": "Tiktok Transcript"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Tiktok Transcript"
+        },
+        "mainEntityOfPage": "https://site.example/about/"
+      }
+    ]
+  }
+}

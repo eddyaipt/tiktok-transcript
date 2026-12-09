@@ -1,0 +1,16 @@
+{
+  "name": "Tiktok Transcript",
+  "short_name": "Tiktok Transcript",
+  "description": "Paste a public TikTok link and get a timestamped transcript. Download TXT, SRT, or VTT on your device. Cloud minutes are a paid upgrade.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#12343a",
+  "theme_color": "#12343a",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    }
+  ]
+}

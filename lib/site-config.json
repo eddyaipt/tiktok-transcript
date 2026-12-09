@@ -1,0 +1,844 @@
+{
+  "title": "TikTok Transcript — paste a public link",
+  "description": "Paste a public TikTok link and get a timestamped transcript. Download TXT, SRT, or VTT on your device. Cloud minutes are a paid upgrade.",
+  "brandName": "Tiktok Transcript",
+  "domain": "tiktok-transcript.shipsite-preview.dev",
+  "language": "en",
+  "locales": [],
+  "nav": [
+    {
+      "label": "Transcript",
+      "href": "/"
+    },
+    {
+      "label": "Pricing",
+      "href": "/pricing/"
+    },
+    {
+      "label": "How it's made",
+      "href": "/methodology/"
+    }
+  ],
+  "footerGroups": [
+    {
+      "title": "Tool",
+      "links": [
+        {
+          "label": "Transcript",
+          "href": "/"
+        },
+        {
+          "label": "Pricing",
+          "href": "/pricing/"
+        },
+        {
+          "label": "How it's made",
+          "href": "/methodology/"
+        }
+      ]
+    },
+    {
+      "title": "Site",
+      "links": [
+        {
+          "label": "About",
+          "href": "/about/"
+        },
+        {
+          "label": "Contact",
+          "href": "/contact/"
+        }
+      ]
+    },
+    {
+      "title": "Trust",
+      "links": [
+        {
+          "label": "Privacy",
+          "href": "/privacy/"
+        },
+        {
+          "label": "Terms",
+          "href": "/terms/"
+        },
+        {
+          "label": "Refunds",
+          "href": "/refund/"
+        }
+      ]
+    }
+  ],
+  "footerNote": "Tiktok Transcript is an independent site run by its owner, not affiliated with TikTok or ByteDance. A transcript is a machine draft, not a certified record.",
+  "routes": [
+    {
+      "path": "/",
+      "contentKey": "home",
+      "title": "Tiktok Transcript: free TikTok transcript from a public link",
+      "description": "Paste a public TikTok link and get a TikTok transcript with timestamps. Free on your device, no sign-up. Download TXT, SRT, or VTT.",
+      "index": true,
+      "canonical": "/",
+      "navLabel": "Transcript",
+      "role": "home",
+      "routeArchetype": "home_tool",
+      "indexPolicy": "index",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/",
+      "coverageMode": "direct_screen",
+      "representativeScreenId": null,
+      "designIrHash": "1f6f18396180d77a99c40bcc082a079b74d584a32fac7c0157e5c5176842118e",
+      "requiredStates": [
+        "empty",
+        "selected_or_uploaded",
+        "processing",
+        "success",
+        "validation_error",
+        "runtime_error",
+        "reset"
+      ],
+      "requiredActions": [
+        "select_or_upload",
+        "preview_source",
+        "start_or_confirm_processing",
+        "preview_result",
+        "download",
+        "replace_or_reset"
+      ],
+      "copyContractRef": "copy:a47e2818f09b0601b373d69a88e73e1bd7b8b7484ba385a9f2a14c9037693dba",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-08"
+    },
+    {
+      "path": "/pricing/",
+      "contentKey": "pricing",
+      "title": "Tiktok Transcript pricing: plans for longer clips",
+      "description": "Monthly and yearly plans for a faster cloud transcript, plus a one-time minute pack. Free use stays on your device, with no sign-up.",
+      "index": true,
+      "canonical": "/pricing/",
+      "navLabel": "Pricing",
+      "role": "pricing",
+      "routeArchetype": "pricing",
+      "indexPolicy": "index",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/pricing/",
+      "coverageMode": "direct_screen",
+      "representativeScreenId": null,
+      "designIrHash": "f9a951f37bbcee8bd98f6eae7d21eb87fb2563d0c6c022bb03513aa696b1d6ed",
+      "requiredStates": [
+        "plans_ready",
+        "checkout_unavailable_or_removed"
+      ],
+      "requiredActions": [
+        "inspect_plan_limits",
+        "select_plan_or_contact"
+      ],
+      "copyContractRef": "copy:53957fca0c8d096fbfbf5192217797163d1c708a4b951e92fd08539f13ae7156",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-08"
+    },
+    {
+      "path": "/about/",
+      "contentKey": "about",
+      "title": "Tiktok Transcript: About this tool",
+      "description": "Tiktok Transcript is for people who need spoken words from a public TikTok link. It is independent, not affiliated with TikTok or ByteDance.",
+      "index": false,
+      "canonical": "/about/",
+      "navLabel": "About",
+      "role": "about",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "noindex",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/about/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "c79163fdd6783320fc90b96d4cae5d2ecbc7b7a09796dade59cfff70ee32f4b9",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_context",
+        "follow_contextual_cta"
+      ],
+      "copyContractRef": "copy:af194ba2e96b936fed853c10096a45a7155c915955751af905121d1878fee563",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-08"
+    },
+    {
+      "path": "/methodology/",
+      "contentKey": "methodology",
+      "title": "Tiktok Transcript: How it's made",
+      "description": "See how spoken words become timed caption lines in an srt or txt file, and how to check a line that looks wrong.",
+      "index": false,
+      "canonical": "/methodology/",
+      "navLabel": "How it's made",
+      "role": "feature",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "noindex",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/methodology/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "f34bcede437d0abed948357a172278163323695d431a4a4f3a6dc8d5126ee75a",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_context",
+        "follow_contextual_cta"
+      ],
+      "copyContractRef": "copy:96f3325de780051e43139f69bb9dba89144d6c7594f9c7c30b10572dcf934ff1",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-08"
+    },
+    {
+      "path": "/contact/",
+      "contentKey": "contact",
+      "title": "Tiktok Transcript: Contact",
+      "description": "Write through the form about a wrong result, a missing feature, billing, or a privacy request, and include the facts that let the owner act.",
+      "index": false,
+      "canonical": "/contact/",
+      "navLabel": "Contact",
+      "role": "contact",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "noindex",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/contact/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "893405d9dadaa424a137576c3c21b4d6306bc64aaa0e62cdfc11288a7320a22e",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_context",
+        "follow_contextual_cta"
+      ],
+      "copyContractRef": "copy:807f192b3572bc37404cc1129a0758a3ba5f685ec4127a84286232cbd601c409",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-08"
+    },
+    {
+      "path": "/privacy/",
+      "contentKey": "privacy",
+      "title": "Tiktok Transcript: Privacy",
+      "description": "What Tiktok Transcript collects on a free device transcript and a paid cloud transcript, plus how to ask for a copy or deletion.",
+      "index": false,
+      "canonical": "/privacy/",
+      "navLabel": "Privacy",
+      "role": "legal",
+      "routeArchetype": "legal",
+      "indexPolicy": "noindex",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": null,
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": null,
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_document",
+        "return_to_product"
+      ],
+      "copyContractRef": "copy:c06d2b53665fcea4f0a9580363cf0b8e37ae122a986a60d62f4379559aefa6aa",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-08"
+    },
+    {
+      "path": "/terms/",
+      "contentKey": "terms",
+      "title": "Tiktok Transcript: Terms",
+      "description": "The agreement for Tiktok Transcript: links you may submit, what a transcript is not, and where plan prices and cancellation live.",
+      "index": false,
+      "canonical": "/terms/",
+      "navLabel": "Terms",
+      "role": "legal",
+      "routeArchetype": "legal",
+      "indexPolicy": "noindex",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": null,
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": null,
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_document",
+        "return_to_product"
+      ],
+      "copyContractRef": "copy:c870335445b99f0f655a8b8f003472ff2676b42a2d1ce56c0e53a96090bd63ec",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-08"
+    },
+    {
+      "path": "/refund/",
+      "contentKey": "refund",
+      "title": "Tiktok Transcript: Refunds",
+      "description": "Cancel a plan anytime. The paid period runs to its end, minutes are not cashed out, and an undelivered transcript is refunded.",
+      "index": false,
+      "canonical": "/refund/",
+      "navLabel": "Refunds",
+      "role": "legal",
+      "routeArchetype": "legal",
+      "indexPolicy": "noindex",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": null,
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": null,
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_document",
+        "return_to_product"
+      ],
+      "copyContractRef": "copy:fb75164004f972632fefb2ab564cf9bde3e75c5b77898de0a21ac666fa15797a",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-08"
+    }
+  ],
+  "navGroups": [],
+  "navMore": [],
+  "design": {
+    "background": "#12343a",
+    "surface": "#1c464d",
+    "text": "#f3efe4",
+    "accent": "#e2f26b",
+    "font": "Outfit, Segoe UI, sans-serif"
+  },
+  "visual": {
+    "layoutArchetype": "",
+    "navigationModel": "",
+    "heroComposition": "",
+    "radiusFamily": "",
+    "buttonGeometry": "",
+    "surfaceTreatment": "",
+    "backgroundTexture": "",
+    "dataDisplay": "",
+    "iconLanguage": "",
+    "sectionSequence": [
+      "nav",
+      "claim",
+      "caption-bar-tool",
+      "how",
+      "formats",
+      "limits",
+      "return",
+      "footer"
+    ],
+    "density": "compact",
+    "motion": "subtle",
+    "motionMotifs": [
+      "",
+      ""
+    ],
+    "typeScale": 1.33,
+    "headingWeight": 560,
+    "headingCase": "none",
+    "contentMeasure": 72,
+    "maxWidth": 1120,
+    "colors": {
+      "background": "#12343a",
+      "surface": "#1c464d",
+      "text": "#f3efe4",
+      "accent": "#e2f26b",
+      "secondary": "#9fd4c8",
+      "gradient": {
+        "angle": 165,
+        "from": "#2b4b40",
+        "to": "#506d49"
+      },
+      "font": "Outfit, Segoe UI, sans-serif",
+      "headingFont": "Fraunces, Georgia, serif"
+    },
+    "variantDefaults": {
+      "hero": "",
+      "tool": ""
+    },
+    "aestheticDirection": "",
+    "customDialect": {
+      "space": {
+        "related": 0.9,
+        "group": 1.1,
+        "section": 1.2
+      },
+      "headingTracking": "-0.02em",
+      "displayFloorBoost": 1.15,
+      "textureOpacity": 0,
+      "motion": {
+        "duration": 0.6,
+        "distance": 0.8,
+        "ease": "cubic-bezier(0.2, 0.7, 0.2, 1)"
+      }
+    },
+    "firstScreenBrief": "",
+    "brandVoice": {
+      "headline": "The line, with its time.",
+      "lede": "Paste one public TikTok link and take the spoken words as timestamped lines."
+    },
+    "signatureObject": "",
+    "subjectInventory": []
+  },
+  "composition": {
+    "root": {
+      "type": "shell",
+      "children": [
+        {
+          "type": "nav"
+        },
+        {
+          "type": "hero",
+          "variant": "一句标题和一句导语，左对齐，紧贴工具上方",
+          "source": "answer",
+          "emphasis": "lead"
+        },
+        {
+          "type": "tool",
+          "variant": "一张加宽字幕条卡片：上沿是粘贴框和主按钮，有结果时长出时间码列和口播列",
+          "emphasis": "lead",
+          "capability": "tiktok-transcript"
+        },
+        {
+          "type": "prose",
+          "source": "how-it-works",
+          "emphasis": "normal"
+        },
+        {
+          "type": "cards",
+          "variant": "三张无图标的格式说明，用文件名当标题",
+          "source": "formats"
+        },
+        {
+          "type": "prose",
+          "source": "limits",
+          "emphasis": "quiet"
+        },
+        {
+          "type": "actions",
+          "variant": "页末一个回到本页工具的动作",
+          "source": "limits",
+          "label": "Transcribe a link"
+        },
+        {
+          "type": "footer"
+        }
+      ]
+    }
+  },
+  "routeCompositions": {
+    "/pricing/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero",
+            "source": "plans",
+            "emphasis": "lead"
+          },
+          {
+            "type": "cards",
+            "variant": "并排方案卡，推荐档用强调色带，唯一实心按钮",
+            "source": "plans"
+          },
+          {
+            "type": "table",
+            "source": "comparison",
+            "mobilePresentation": "cards"
+          },
+          {
+            "type": "faq",
+            "source": "faq"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/about/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero",
+            "source": "how-a-result-is-made"
+          },
+          {
+            "type": "prose",
+            "source": "how-a-result-is-made"
+          },
+          {
+            "type": "prose",
+            "source": "left-out"
+          },
+          {
+            "type": "prose",
+            "source": "who-runs-it"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/methodology/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero",
+            "source": "file-shape"
+          },
+          {
+            "type": "prose",
+            "source": "file-shape"
+          },
+          {
+            "type": "dataGrid",
+            "variant": "一条真实字幕行，用代码画出",
+            "source": "file-shape"
+          },
+          {
+            "type": "steps",
+            "source": "check-a-line"
+          },
+          {
+            "type": "actions",
+            "label": "Transcribe a link"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/contact/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero",
+            "source": "what-to-include"
+          },
+          {
+            "type": "form",
+            "source": "what-to-include",
+            "capability": "contact-message",
+            "children": [
+              {
+                "type": "input",
+                "label": "Email",
+                "name": "email",
+                "required": true,
+                "inputType": "email"
+              },
+              {
+                "type": "select",
+                "label": "What this is about",
+                "name": "topic",
+                "required": true,
+                "options": [
+                  "Wrong result",
+                  "Missing feature",
+                  "Plan or billing",
+                  "Privacy or deletion"
+                ]
+              },
+              {
+                "type": "textarea",
+                "label": "Message",
+                "name": "message",
+                "required": true
+              }
+            ]
+          },
+          {
+            "type": "prose",
+            "source": "outside-help"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero",
+            "variant": "一句标题和一句导语，左对齐，紧贴工具上方",
+            "source": "answer",
+            "emphasis": "lead"
+          },
+          {
+            "type": "tool",
+            "variant": "一张加宽字幕条卡片：上沿是粘贴框和主按钮，有结果时长出时间码列和口播列",
+            "emphasis": "lead",
+            "capability": "tiktok-transcript"
+          },
+          {
+            "type": "prose",
+            "source": "how-it-works",
+            "emphasis": "normal"
+          },
+          {
+            "type": "cards",
+            "variant": "三张无图标的格式说明，用文件名当标题",
+            "source": "formats"
+          },
+          {
+            "type": "prose",
+            "source": "limits",
+            "emphasis": "quiet"
+          },
+          {
+            "type": "actions",
+            "variant": "页末一个回到本页工具的动作",
+            "source": "limits",
+            "label": "Transcribe a link"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    }
+  },
+  "capabilities": [
+    {
+      "id": "contact-message",
+      "title": "Contact message",
+      "summary": "Sends the visitor's message to the site owner through the site form.",
+      "operation": "text-transform",
+      "params": {
+        "pipeline": [
+          "trim",
+          "collapse-whitespace"
+        ],
+        "sourceInput": "message"
+      },
+      "execution": "client",
+      "privacy": "in-browser",
+      "privacyNote": "The message is kept so the owner can answer it.",
+      "inputs": [
+        {
+          "id": "email",
+          "kind": "text",
+          "label": "Email",
+          "required": true
+        },
+        {
+          "id": "message",
+          "kind": "text",
+          "label": "Message",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "kind": "text",
+          "label": "Message status"
+        }
+      ],
+      "states": {
+        "idle": "The form is empty.",
+        "working": "Sending.",
+        "success": "Sent. The owner can act on it.",
+        "error": "Not sent. Try again.",
+        "empty": "Write the facts first."
+      },
+      "validation": [
+        {
+          "id": "email",
+          "rule": "email",
+          "message": "Add an email the owner can reply to."
+        }
+      ],
+      "limits": {
+        "notes": "One message at a time."
+      },
+      "telemetry": [
+        "contact-submit"
+      ]
+    }
+  ],
+  "toolSpecs": [
+    {
+      "id": "tiktok-transcript",
+      "title": "TikTok transcript",
+      "jtbd": "Paste one public TikTok URL, transcribe its spoken audio into timestamped lines, and download the result as TXT, SRT, or VTT.",
+      "inputs": [
+        {
+          "id": "url",
+          "kind": "text",
+          "label": "Public TikTok link",
+          "placeholder": "https://www.tiktok.com/...",
+          "typical": {
+            "kind": "text",
+            "profile": "one public TikTok video URL, including vm.tiktok.com short links"
+          }
+        },
+        {
+          "id": "file",
+          "kind": "file",
+          "label": "Saved audio or video",
+          "required": true,
+          "typical": {
+            "kind": "video",
+            "profile": "a short public clip the visitor already saved, under 3 minutes on the free path"
+          }
+        }
+      ],
+      "output": {
+        "label": "Timestamped transcript",
+        "description": "Lines with a start time in the caption-bar card, plus TXT, SRT, and VTT downloads. Free path runs on the visitor device after Transcribe is pressed."
+      },
+      "acceptance": [
+        {
+          "id": "video-line",
+          "given": {},
+          "expect": [
+            {
+              "kind": "contains",
+              "value": "00:00:00"
+            },
+            {
+              "kind": "contains",
+              "value": "0:02"
+            },
+            {
+              "kind": "non-empty"
+            }
+          ],
+          "files": {
+            "file": {
+              "name": "shipsite-test-video.mp4",
+              "mimeType": "video/mp4",
+              "base64": "AAAAGGZ0eXBpc29t"
+            }
+          },
+          "expectedState": "success"
+        },
+        {
+          "id": "bad-link",
+          "given": {
+            "url": "https://example.com/not-a-video"
+          },
+          "expect": [
+            {
+              "kind": "contains",
+              "value": "Paste a public TikTok link"
+            }
+          ],
+          "expectedState": "error"
+        }
+      ],
+      "execution": "client",
+      "privacy": "in-browser",
+      "privacyNote": "The free transcript is made on the visitor's device and that file is never uploaded. A paid cloud minute sends the input to this site's server."
+    }
+  ],
+  "runtimeRequirements": {
+    "requiresCapability": true,
+    "requiredCapabilityOperations": [],
+    "toolPromises": [
+      "Paste one public TikTok URL, transcribe its spoken audio into timestamped lines, and download the result as TXT, SRT, or VTT."
+    ],
+    "requiresAuth": true,
+    "requiresBilling": false
+  },
+  "publicSalesAllowed": false,
+  "runtimePrivacy": {
+    "analytics": "aggregate",
+    "requiresConsent": false
+  },
+  "demandSelectionHash": "7274d95b5142408676cf72810e4ac63515a784c53ebddb0bcad46f65f13d30e9",
+  "assetPlan": [
+    {
+      "path": "/images/entities/where-it-runs.svg",
+      "subject": "Where the work runs",
+      "purpose": "",
+      "alt": "Where the work runs",
+      "source": "ai-generated-original",
+      "sourcePage": null,
+      "license": "ai-generated-original",
+      "attribution": "",
+      "kind": "decorative",
+      "role": "entity-icon",
+      "route": null,
+      "sectionId": null,
+      "recordKey": "where-it-runs",
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null
+    },
+    {
+      "path": "/images/entities/links-at-once.svg",
+      "subject": "Links at once",
+      "purpose": "",
+      "alt": "Links at once",
+      "source": "ai-generated-original",
+      "sourcePage": null,
+      "license": "ai-generated-original",
+      "attribution": "",
+      "kind": "decorative",
+      "role": "entity-icon",
+      "route": null,
+      "sectionId": null,
+      "recordKey": "links-at-once",
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null
+    }
+  ],
+  "recipeCss": ":root{--background:#12343a;--surface:#1c464d;--text:#f3efe4;--accent:#e2f26b;--secondary:#9fd4c8;--ink:#142226;--heading-font:Fraunces,Georgia,serif;--font:Outfit,Segoe UI,sans-serif}html,body{background:var(--background);color:var(--text);font-family:var(--font);font-size:18px;line-height:1.55}h1,h2,h3{font-family:var(--heading-font);font-weight:560;text-wrap:balance}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}",
+  "qualityContractVersion": "site-factory-v2.1@2.1.0",
+  "runtimeCapabilityTruth": {
+    "executableCapabilityIds": [
+      "contact-message",
+      "tiktok-transcript"
+    ],
+    "authE2E": false,
+    "billingE2E": false,
+    "backendMode": "WORKER_REQUIRED"
+  },
+  "fontLinks": [
+    "https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap",
+    "https://fonts.googleapis.com/css2?family=Fraunces:wght@400;700&display=swap"
+  ],
+  "ogImage": null,
+  "brandLogo": "/brand/logo.svg",
+  "freeFirstLaunch": {
+    "reason": "no_domain",
+    "deferred": [
+      "own_domain",
+      "google_sign_in"
+    ]
+  }
+}

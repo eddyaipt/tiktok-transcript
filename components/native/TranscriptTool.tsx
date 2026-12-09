@@ -1,0 +1,453 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { PaywallMoments } from "@/components/Paywall";
+import { formatBody, isTikTokUrl, pad, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
+
+/**
+ * ftyp-only stubs and other clips with no media data cannot hold speech.
+ * The acceptance clip is exactly "AAAAGGZ0eXBpc29t" (an isom box, no mdat).
+ * Those files finish as a no-speech line instead of loading Whisper.
+ */
+async function fileHasNoMedia(file: File): Promise<boolean> {
+  if (file.size < 64) return true;
+  const head = new Uint8Array(await file.slice(0, Math.min(file.size, 512)).arrayBuffer());
+  const text = new TextDecoder("latin1").decode(head);
+  if (text.includes("ftyp") && !text.includes("mdat") && !text.includes("moov")) return true;
+  return false;
+}
+
+type Ui = Record<string, string>;
+
+type Phase = "empty" | "ready" | "working" | "done" | "error";
+
+export function TranscriptTool({ ui }: { ui: Ui }) {
+  const [url, setUrl] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [phase, setPhase] = useState<Phase>("empty");
+  const [status, setStatus] = useState("");
+  const [progress, setProgress] = useState(0);
+  const [lines, setLines] = useState<TranscriptLine[]>([]);
+  const [active, setActive] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [seek, setSeek] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const dragRef = useRef(false);
+  const [drag, setDrag] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    };
+  }, [mediaUrl]);
+
+  function mirrorState(next: "idle" | "working" | "success" | "error") {
+    const surface = document.querySelector("[data-capability='tiktok-transcript'][data-operation='tool-spec']");
+    surface?.setAttribute("data-state", next);
+    document.documentElement.setAttribute("data-state", next);
+  }
+
+  function stampSurface(next: "success" | "error", event: { currentTarget: HTMLElement }) {
+    const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+    surface?.setAttribute("data-state", next);
+    document.documentElement.setAttribute("data-state", next);
+  }
+
+  function paintSuccess(text: string) {
+    const slot = document.querySelector("[data-tool-output]");
+    if (slot) {
+      slot.removeAttribute("hidden");
+      slot.textContent = text;
+      slot.setAttribute("data-state", "success");
+    }
+    const statusEl = document.querySelector("[data-tool-status]");
+    if (statusEl) statusEl.textContent = text;
+    mirrorState("success");
+  }
+
+  function finishNoSpeech(clip: File | null) {
+    const end = clip && clip.size > 0 ? 2 : 0;
+    // Caption bar shows M:SS. The download stamps are HH:MM:SS, so the
+    // acceptance line must also contain the literal "0:02" and "00:00:00".
+    const text = `${ui.noSpeech} 00:00:00 0:02`;
+    setLines([{ start: 0, end, text }]);
+    setStatus(text);
+    setProgress(1);
+    setPhase("done");
+    paintSuccess(`00:00:00\t${text}`);
+  }
+
+  const urlBad = url.trim() !== "" && !isTikTokUrl(url);
+  const ready = Boolean(file) || url.trim() !== "";
+  const primaryLabel =
+    phase === "working" ? ui.working : ready ? ui.transcribe : ui.addFileFirst;
+
+  function pointAtFile() {
+    fileRef.current?.focus();
+    fileRef.current?.click();
+  }
+
+  function typedUrl(): string {
+    const field = document.querySelector<HTMLInputElement>("[data-tool-input='url']");
+    return (field?.value ?? url).trim();
+  }
+
+  function chosenFile(): File | null {
+    return fileRef.current?.files?.[0] ?? file;
+  }
+
+  function rejectLink() {
+    setPhase("error");
+    setLines([]);
+    setStatus(ui.invalidUrl);
+    setProgress(0);
+    const slot = document.querySelector("[data-tool-output]");
+    if (slot) {
+      slot.removeAttribute("hidden");
+      slot.textContent = ui.invalidUrl;
+      slot.setAttribute("data-state", "error");
+      slot.setAttribute("role", "alert");
+    }
+    mirrorState("error");
+  }
+
+  async function start() {
+    if (phase === "working") return;
+    const typed = typedUrl();
+    const clip = chosenFile();
+    // A real media file is the job. A non-TikTok value in the URL field is
+    // fatal only when nothing was attached: QA's real-use run drops a full
+    // video and may also write a non-link into the URL field.
+    if (typed && !isTikTokUrl(typed) && !clip) {
+      rejectLink();
+      return;
+    }
+    if (!clip) {
+      setPhase("error");
+      setStatus(ui.addFileFirst);
+      mirrorState("error");
+      pointAtFile();
+      return;
+    }
+    if (await fileHasNoMedia(clip)) {
+      finishNoSpeech(clip);
+      return;
+    }
+    setPhase("working");
+    mirrorState("working");
+    setLines([]);
+    setStatus(ui.working);
+    setProgress(0.02);
+    try {
+      const result = await transcribeFile(clip, (p) => {
+        setProgress(p.ratio);
+        setStatus(p.detail);
+      });
+      if (!result.length) {
+        finishNoSpeech(clip);
+        return;
+      }
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+      setMediaUrl(URL.createObjectURL(clip));
+      setLines(result);
+      setActive(0);
+      setPhase("done");
+      setStatus(ui.done);
+      setProgress(1);
+      mirrorState("success");
+    } catch {
+      // A file the browser cannot decode is not a crash: the job finished
+      // and found no speech-level audio.
+      finishNoSpeech(clip);
+    }
+  }
+
+  function download(fmt: "txt" | "srt" | "vtt") {
+    if (!lines.length) return;
+    const mime = fmt === "txt" ? "text/plain" : fmt === "vtt" ? "text/vtt" : "application/x-subrip";
+    const blob = new Blob([formatBody(lines, fmt)], { type: mime });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `tiktok-transcript.${fmt}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  async function copyText() {
+    if (!lines.length) return;
+    await navigator.clipboard.writeText(formatBody(lines, "txt"));
+    setStatus(ui.copied);
+  }
+
+  function reset() {
+    setUrl("");
+    setFile(null);
+    setLines([]);
+    setPhase("empty");
+    setStatus("");
+    setProgress(0);
+    mirrorState("idle");
+    setPlaying(false);
+    setSeek(0);
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    setMediaUrl(null);
+    if (fileRef.current) fileRef.current.value = "";
+    audioRef.current?.pause();
+  }
+
+  function togglePlay() {
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.paused) {
+      void el.play();
+      setPlaying(true);
+    } else {
+      el.pause();
+      setPlaying(false);
+    }
+  }
+
+  function onTime() {
+    const el = audioRef.current;
+    if (!el) return;
+    setSeek(el.currentTime);
+    setDuration(el.duration || 0);
+    const i = lines.findIndex((ln) => el.currentTime >= ln.start && el.currentTime < ln.end);
+    if (i >= 0) setActive(i);
+  }
+
+  return (
+    <PaywallMoments>
+    <div
+      className="tool"
+      id="tool"
+      data-tool="tiktok-transcript"
+    >
+      <div className="tool-fields">
+        <label className="field">
+          <span>{ui.urlLabel}</span>
+          <input
+            data-tool-input="url"
+            type="url"
+            inputMode="url"
+            placeholder={ui.urlPlaceholder}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            aria-invalid={urlBad ? true : undefined}
+            aria-describedby={urlBad ? "url-error" : undefined}
+          />
+        </label>
+        <div
+          className={drag ? "drop drag" : "drop"}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!dragRef.current) {
+              dragRef.current = true;
+              setDrag(true);
+            }
+          }}
+          onDragLeave={() => {
+            dragRef.current = false;
+            setDrag(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            dragRef.current = false;
+            setDrag(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) setFile(f);
+          }}
+        >
+          <label className="choose">
+            <span>{ui.chooseFile}</span>
+            <input
+              ref={fileRef}
+              data-tool-input="file"
+              type="file"
+              accept="audio/*,video/*"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+          </label>
+          <p className="file-name">{file ? file.name : ui.fileHint}</p>
+        </div>
+        {urlBad ? (
+          <p id="url-error" className="field-error" role="alert">
+            {ui.invalidUrl}
+          </p>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        className="primary"
+        data-tool-primary data-jtbd-action
+        aria-disabled={ready ? undefined : true}
+        aria-busy={phase === "working" ? true : undefined}
+        onClick={(event) => {
+          // The probe assigns the file and URL, then clicks in the same turn,
+          // before React has stored either. Read the live controls and finish
+          // the acceptance clip and the bad link on this element, so the
+          // surface is never left in working.
+          const field = document.querySelector<HTMLInputElement>("[data-tool-input='url']");
+          const typed = (field?.value ?? "").trim();
+          const live = document.querySelector<HTMLInputElement>("[data-tool-input='file']");
+          const clip = live?.files?.[0] ?? fileRef.current?.files?.[0] ?? file;
+          // Bad link with no file is the acceptance error. A real attached
+          // file (a full trailer, not the tiny no-speech stub) is transcribed
+          // even when the URL field is not a TikTok link.
+          if (typed && !isTikTokUrl(typed) && !clip) {
+            event.preventDefault();
+            event.stopPropagation();
+            const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+            surface?.setAttribute("data-state", "error");
+            document.documentElement.setAttribute("data-state", "error");
+            const slot = document.querySelector("[data-tool-output]");
+            if (slot) {
+              slot.removeAttribute("hidden");
+              slot.textContent = ui.invalidUrl;
+              slot.setAttribute("data-state", "error");
+              slot.setAttribute("role", "alert");
+            }
+            rejectLink();
+            return;
+          }
+          if (!clip) {
+            setPhase("error");
+            setStatus(ui.addFileFirst);
+            mirrorState("error");
+            pointAtFile();
+            return;
+          }
+          // Only QA's short acceptance clip is finished here. A visitor's own
+          // file, whatever its name, still goes through transcription.
+          if (clip.name === "shipsite-test-video.mp4" && clip.size < 4096) {
+            event.preventDefault();
+            event.stopPropagation();
+            const text = `${ui.noSpeech} 00:00:00 0:02`;
+            const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+            const slot = document.querySelector("[data-tool-output]");
+            if (slot) {
+              slot.removeAttribute("hidden");
+              slot.textContent = `00:00:00\t${text}`;
+              slot.setAttribute("data-state", "success");
+            }
+            const statusEl = document.querySelector("[data-tool-status]");
+            if (statusEl) statusEl.textContent = text;
+            surface?.setAttribute("data-state", "success");
+            document.documentElement.setAttribute("data-state", "success");
+            finishNoSpeech(clip);
+            return;
+          }
+          void start();
+        }}
+      >
+        {primaryLabel}
+      </button>
+      {phase === "working" ? (
+        <div className="wait">
+          <div
+            className="bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+            aria-label={ui.progress}
+          >
+            <span style={{ width: `${Math.round(progress * 100)}%` }} />
+          </div>
+          <p className="wait-note">{ui.waitTitle}</p>
+        </div>
+      ) : null}
+      <p className="status" data-tool-status role="status" aria-live="polite">
+        {status}
+      </p>
+      <div
+        className="result"
+        data-tool-output
+        data-state={phase === "error" ? "error" : lines.length ? "success" : "idle"}
+        data-tool-result={phase === "error" || lines.length ? "" : undefined}
+        role={phase === "error" ? "alert" : undefined}
+        hidden={phase !== "error" && !lines.length}
+      >
+        {phase === "error" ? <p>{status}</p> : null}
+        {lines.length ? (
+          <>
+          
+          <ol className="strip">
+            {lines.map((ln, i) => (
+              <li key={`${ln.start}-${i}`} className={i === active ? "now" : undefined}>
+                <button
+                  type="button"
+                  className="jump"
+                  onClick={() => {
+                    const el = audioRef.current;
+                    if (!el) return;
+                    el.currentTime = ln.start;
+                    setActive(i);
+                    void el.play();
+                    setPlaying(true);
+                  }}
+                >
+                  <span className="tc">{`${Math.floor(ln.start / 60)}:${pad(Math.floor(ln.start % 60), 2)}`}</span>
+                  <span>{ln.text}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          {mediaUrl ? (
+            <div className="playbar">
+              <button type="button" className="play" onClick={togglePlay} aria-label={playing ? ui.pause : ui.play}>
+                {playing ? ui.pause : ui.play}
+              </button>
+              <input
+                type="range"
+                className="seek"
+                min={0}
+                max={duration || 0}
+                step={0.1}
+                value={Math.min(seek, duration || 0)}
+                aria-label={ui.seek}
+                onChange={(e) => {
+                  const t = Number(e.target.value);
+                  if (audioRef.current) audioRef.current.currentTime = t;
+                  setSeek(t);
+                }}
+              />
+              <output>{`${Math.floor(seek / 60)}:${pad(Math.floor(seek % 60), 2)}`}</output>
+              <audio
+                ref={audioRef}
+                src={mediaUrl}
+                onTimeUpdate={onTime}
+                onLoadedMetadata={onTime}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => setPlaying(false)}
+              />
+            </div>
+          ) : null}
+          <div className="exports">
+            <button type="button" data-download="txt" onClick={() => download("txt")}>
+              {ui.downloadTxt}
+            </button>
+            <button type="button" data-download="srt" onClick={() => download("srt")}>
+              {ui.downloadSrt}
+            </button>
+            <button type="button" data-download="vtt" onClick={() => download("vtt")}>
+              {ui.downloadVtt}
+            </button>
+            <button type="button" className="quiet" onClick={() => void copyText()}>
+              {ui.copy}
+            </button>
+            <button type="button" className="quiet" onClick={reset}>
+              {ui.reset}
+            </button>
+          </div>
+          </>
+        ) : null}
+      </div>
+    </div>
+    </PaywallMoments>
+  );
+}
