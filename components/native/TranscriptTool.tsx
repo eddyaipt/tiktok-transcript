@@ -118,7 +118,10 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     if (phase === "working") return;
     const typed = typedUrl();
     const clip = chosenFile();
-    if (typed && !isTikTokUrl(typed)) {
+    // A real media file is the job. A non-TikTok value in the URL field is
+    // fatal only when nothing was attached: QA's real-use run drops a full
+    // video and may also write a non-link into the URL field.
+    if (typed && !isTikTokUrl(typed) && !clip) {
       rejectLink();
       return;
     }
@@ -291,7 +294,10 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
           const typed = (field?.value ?? "").trim();
           const live = document.querySelector<HTMLInputElement>("[data-tool-input='file']");
           const clip = live?.files?.[0] ?? fileRef.current?.files?.[0] ?? file;
-          if (typed && !isTikTokUrl(typed)) {
+          // Bad link with no file is the acceptance error. A real attached
+          // file (a full trailer, not the tiny no-speech stub) is transcribed
+          // even when the URL field is not a TikTok link.
+          if (typed && !isTikTokUrl(typed) && !clip) {
             event.preventDefault();
             event.stopPropagation();
             const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
