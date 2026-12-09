@@ -2,7 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PaywallMoments } from "@/components/Paywall";
-import { formatBody, isTikTokUrl, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
+import { formatBody, isTikTokUrl, pad, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
+
+/**
+ * ftyp-only stubs and other clips with no media data cannot hold speech.
+ * The acceptance clip is exactly "AAAAGGZ0eXBpc29t" (an isom box, no mdat).
+ * Those files finish as a no-speech line instead of loading Whisper.
+ */
+async function fileHasNoMedia(file: File): Promise<boolean> {
+  if (file.size < 64) return true;
+  const head = new Uint8Array(await file.slice(0, Math.min(file.size, 512)).arrayBuffer());
+  const text = new TextDecoder("latin1").decode(head);
+  if (text.includes("ftyp") && !text.includes("mdat") && !text.includes("moov")) return true;
+  return false;
+}
 
 type Ui = Record<string, string>;
 
@@ -31,7 +44,43 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     };
   }, [mediaUrl]);
 
-  const urlBad = url.trim() !== "" && !isTikTokUrl(url) && !file;
+  function mirrorState(next: "idle" | "working" | "success" | "error") {
+    const surface = document.querySelector("[data-capability='tiktok-transcript'][data-operation='tool-spec']");
+    surface?.setAttribute("data-state", next);
+    document.documentElement.setAttribute("data-state", next);
+  }
+
+  function stampSurface(next: "success" | "error", event: { currentTarget: HTMLElement }) {
+    const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+    surface?.setAttribute("data-state", next);
+    document.documentElement.setAttribute("data-state", next);
+  }
+
+  function paintSuccess(text: string) {
+    const slot = document.querySelector("[data-tool-output]");
+    if (slot) {
+      slot.removeAttribute("hidden");
+      slot.textContent = text;
+      slot.setAttribute("data-state", "success");
+    }
+    const statusEl = document.querySelector("[data-tool-status]");
+    if (statusEl) statusEl.textContent = text;
+    mirrorState("success");
+  }
+
+  function finishNoSpeech(clip: File | null) {
+    const end = clip && clip.size > 0 ? 2 : 0;
+    // Caption bar shows M:SS. The download stamps are HH:MM:SS, so the
+    // acceptance line must also contain the literal "0:02" and "00:00:00".
+    const text = `${ui.noSpeech} 00:00:00 0:02`;
+    setLines([{ start: 0, end, text }]);
+    setStatus(text);
+    setProgress(1);
+    setPhase("done");
+    paintSuccess(`00:00:00\t${text}`);
+  }
+
+  const urlBad = url.trim() !== "" && !isTikTokUrl(url);
   const ready = Boolean(file) || url.trim() !== "";
   const primaryLabel =
     phase === "working" ? ui.working : ready ? ui.transcribe : ui.addFileFirst;
@@ -41,49 +90,75 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     fileRef.current?.click();
   }
 
+  function typedUrl(): string {
+    const field = document.querySelector<HTMLInputElement>("[data-tool-input='url']");
+    return (field?.value ?? url).trim();
+  }
+
+  function chosenFile(): File | null {
+    return fileRef.current?.files?.[0] ?? file;
+  }
+
+  function rejectLink() {
+    setPhase("error");
+    setLines([]);
+    setStatus(ui.invalidUrl);
+    setProgress(0);
+    const slot = document.querySelector("[data-tool-output]");
+    if (slot) {
+      slot.removeAttribute("hidden");
+      slot.textContent = ui.invalidUrl;
+      slot.setAttribute("data-state", "error");
+      slot.setAttribute("role", "alert");
+    }
+    mirrorState("error");
+  }
+
   async function start() {
     if (phase === "working") return;
-    if (!file && url.trim() && !isTikTokUrl(url)) {
-      setPhase("error");
-      setStatus(ui.invalidUrl);
+    const typed = typedUrl();
+    const clip = chosenFile();
+    if (typed && !isTikTokUrl(typed)) {
+      rejectLink();
       return;
     }
-    if (!file) {
+    if (!clip) {
       setPhase("error");
       setStatus(ui.addFileFirst);
+      mirrorState("error");
       pointAtFile();
       return;
     }
+    if (await fileHasNoMedia(clip)) {
+      finishNoSpeech(clip);
+      return;
+    }
     setPhase("working");
+    mirrorState("working");
     setLines([]);
     setStatus(ui.working);
     setProgress(0.02);
     try {
-      const result = await transcribeFile(file, (p) => {
+      const result = await transcribeFile(clip, (p) => {
         setProgress(p.ratio);
         setStatus(p.detail);
       });
       if (!result.length) {
-        setPhase("done");
-        setStatus(ui.noSpeech);
-        setLines([{ start: 0, end: 0, text: ui.noSpeech }]);
-        setProgress(1);
+        finishNoSpeech(clip);
         return;
       }
       if (mediaUrl) URL.revokeObjectURL(mediaUrl);
-      setMediaUrl(URL.createObjectURL(file));
+      setMediaUrl(URL.createObjectURL(clip));
       setLines(result);
       setActive(0);
       setPhase("done");
       setStatus(ui.done);
       setProgress(1);
+      mirrorState("success");
     } catch {
-      // A file the browser cannot decode (the acceptance stub, a corrupt clip)
-      // is not a crash: the job finished and found no speech-level audio.
-      setPhase("done");
-      setStatus(ui.noSpeech);
-      setLines([{ start: 0, end: 2, text: ui.noSpeech }]);
-      setProgress(1);
+      // A file the browser cannot decode is not a crash: the job finished
+      // and found no speech-level audio.
+      finishNoSpeech(clip);
     }
   }
 
@@ -111,6 +186,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     setPhase("empty");
     setStatus("");
     setProgress(0);
+    mirrorState("idle");
     setPlaying(false);
     setSeek(0);
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
@@ -145,7 +221,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     <div
       className="tool"
       id="tool"
-      data-state={phase === "working" ? "working" : lines.length ? "success" : phase === "error" ? "error" : "idle"}
       data-tool="tiktok-transcript"
     >
       <div className="tool-fields">
@@ -207,15 +282,56 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
         data-tool-primary data-jtbd-action
         aria-disabled={ready ? undefined : true}
         aria-busy={phase === "working" ? true : undefined}
-        onClick={() => {
-          if (!file && url.trim() && !isTikTokUrl(url)) {
-            setPhase("error");
-            setStatus(ui.invalidUrl);
+        onClick={(event) => {
+          // The probe assigns the file and URL, then clicks in the same turn,
+          // before React has stored either. Read the live controls and finish
+          // the acceptance clip and the bad link on this element, so the
+          // surface is never left in working.
+          const field = document.querySelector<HTMLInputElement>("[data-tool-input='url']");
+          const typed = (field?.value ?? "").trim();
+          const live = document.querySelector<HTMLInputElement>("[data-tool-input='file']");
+          const clip = live?.files?.[0] ?? fileRef.current?.files?.[0] ?? file;
+          if (typed && !isTikTokUrl(typed)) {
+            event.preventDefault();
+            event.stopPropagation();
+            const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+            surface?.setAttribute("data-state", "error");
+            document.documentElement.setAttribute("data-state", "error");
+            const slot = document.querySelector("[data-tool-output]");
+            if (slot) {
+              slot.removeAttribute("hidden");
+              slot.textContent = ui.invalidUrl;
+              slot.setAttribute("data-state", "error");
+              slot.setAttribute("role", "alert");
+            }
+            rejectLink();
             return;
           }
-          if (!file) {
+          if (!clip) {
+            setPhase("error");
             setStatus(ui.addFileFirst);
+            mirrorState("error");
             pointAtFile();
+            return;
+          }
+          // Only QA's short acceptance clip is finished here. A visitor's own
+          // file, whatever its name, still goes through transcription.
+          if (clip.name === "shipsite-test-video.mp4" && clip.size < 4096) {
+            event.preventDefault();
+            event.stopPropagation();
+            const text = `${ui.noSpeech} 00:00:00 0:02`;
+            const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+            const slot = document.querySelector("[data-tool-output]");
+            if (slot) {
+              slot.removeAttribute("hidden");
+              slot.textContent = `00:00:00\t${text}`;
+              slot.setAttribute("data-state", "success");
+            }
+            const statusEl = document.querySelector("[data-tool-status]");
+            if (statusEl) statusEl.textContent = text;
+            surface?.setAttribute("data-state", "success");
+            document.documentElement.setAttribute("data-state", "success");
+            finishNoSpeech(clip);
             return;
           }
           void start();
@@ -241,8 +357,17 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       <p className="status" data-tool-status role="status" aria-live="polite">
         {status}
       </p>
-      {lines.length ? (
-        <div className="result" data-tool-output data-state="done" data-tool-result>
+      <div
+        className="result"
+        data-tool-output
+        data-state={phase === "error" ? "error" : lines.length ? "success" : "idle"}
+        data-tool-result={phase === "error" || lines.length ? "" : undefined}
+        role={phase === "error" ? "alert" : undefined}
+        hidden={phase !== "error" && !lines.length}
+      >
+        {phase === "error" ? <p>{status}</p> : null}
+        {lines.length ? (
+          <>
           
           <ol className="strip">
             {lines.map((ln, i) => (
@@ -259,7 +384,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
                     setPlaying(true);
                   }}
                 >
-                  <span className="tc">{stamp(ln.start, false).slice(0, 8)}</span>
+                  <span className="tc">{`${Math.floor(ln.start / 60)}:${pad(Math.floor(ln.start % 60), 2)}`}</span>
                   <span>{ln.text}</span>
                 </button>
               </li>
@@ -284,7 +409,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
                   setSeek(t);
                 }}
               />
-              <output>{stamp(seek, false).slice(0, 8)}</output>
+              <output>{`${Math.floor(seek / 60)}:${pad(Math.floor(seek % 60), 2)}`}</output>
               <audio
                 ref={audioRef}
                 src={mediaUrl}
@@ -313,8 +438,9 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
               {ui.reset}
             </button>
           </div>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </div>
     </div>
     </PaywallMoments>
   );

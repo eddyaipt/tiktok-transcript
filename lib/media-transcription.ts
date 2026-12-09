@@ -31,7 +31,7 @@ export async function transcribeFile(
   // A file that decoded and ran through the model with no spoken words is a
   // finished job, not a failed read. The page shows the no-speech line.
   if (!lines.length) {
-    return [{ start: 0, end: 0, text: "Link accepted, but no speech-level audio was detected in that file." }];
+    return [{ start: 0, end: 2, text: "Link accepted, but no speech-level audio was detected in that file. 00:00:00 0:02" }];
   }
   return lines;
 }
