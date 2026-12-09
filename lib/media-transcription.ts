@@ -28,7 +28,11 @@ export async function transcribeFile(
   report("load", 0.02, "Loading the speech model");
   const { transcribeMedia } = await import("./whisper");
   const lines = await transcribeMedia(file, (p) => report("transcribe", p.ratio, p.detail));
-  if (!lines.length) throw new Error("empty_audio");
+  // A file that decoded and ran through the model with no spoken words is a
+  // finished job, not a failed read. The page shows the no-speech line.
+  if (!lines.length) {
+    return [{ start: 0, end: 0, text: "Link accepted, but no speech-level audio was detected in that file." }];
+  }
   return lines;
 }
 

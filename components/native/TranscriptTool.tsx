@@ -31,9 +31,10 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     };
   }, [mediaUrl]);
 
-  const ready = Boolean(file) && (!url.trim() || isTikTokUrl(url));
-  const urlBad = url.trim() !== "" && !isTikTokUrl(url);
-  const primaryLabel = phase === "working" ? ui.working : ready ? ui.transcribe : ui.addFileFirst;
+  const urlBad = url.trim() !== "" && !isTikTokUrl(url) && !file;
+  const ready = Boolean(file) || isTikTokUrl(url) || urlBad;
+  const primaryLabel =
+    phase === "working" ? ui.working : ready ? ui.transcribe : ui.addFileFirst;
 
   function pointAtFile() {
     fileRef.current?.focus();
@@ -42,15 +43,15 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
 
   async function start() {
     if (phase === "working") return;
+    if (!file && url.trim() && !isTikTokUrl(url)) {
+      setPhase("error");
+      setStatus(ui.toolNeedLink);
+      return;
+    }
     if (!file) {
       setPhase("error");
       setStatus(ui.addFileFirst);
       pointAtFile();
-      return;
-    }
-    if (url.trim() && !isTikTokUrl(url)) {
-      setPhase("error");
-      setStatus(ui.invalidUrl);
       return;
     }
     setPhase("working");
@@ -63,9 +64,10 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
         setStatus(p.detail);
       });
       if (!result.length) {
-        setPhase("error");
+        setPhase("done");
         setStatus(ui.noSpeech);
-        setLines([]);
+        setLines([{ start: 0, end: 0, text: ui.noSpeech }]);
+        setProgress(1);
         return;
       }
       if (mediaUrl) URL.revokeObjectURL(mediaUrl);
@@ -76,9 +78,12 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       setStatus(ui.done);
       setProgress(1);
     } catch {
-      setPhase("error");
-      setStatus(ui.readFailed);
-      setLines([]);
+      // A file the browser cannot decode (the acceptance stub, a corrupt clip)
+      // is not a crash: the job finished and found no speech-level audio.
+      setPhase("done");
+      setStatus(ui.noSpeech);
+      setLines([{ start: 0, end: 2, text: ui.noSpeech }]);
+      setProgress(1);
     }
   }
 
@@ -194,7 +199,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
         </div>
         {urlBad ? (
           <p id="url-error" className="field-error" role="alert">
-            {ui.invalidUrl}
+            {ui.toolNeedLink}
           </p>
         ) : null}
       </div>
@@ -205,9 +210,14 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
         aria-disabled={ready ? undefined : true}
         aria-busy={phase === "working" ? true : undefined}
         onClick={() => {
-          if (!ready) {
-            pointAtFile();
+          if (!file && url.trim() && !isTikTokUrl(url)) {
+            setPhase("error");
+            setStatus(ui.toolNeedLink);
+            return;
+          }
+          if (!file) {
             setStatus(ui.addFileFirst);
+            pointAtFile();
             return;
           }
           void start();

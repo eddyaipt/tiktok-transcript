@@ -44,6 +44,7 @@ export function SiteFooter({ config }: { config: SiteConfig }) {
   const groups = config.footerGroups ?? [];
   return (
     <footer className="foot">
+      <div className="foot-inner">
       <div className="foot-grid">
         {groups.map((group) => (
           <div key={group.title}>
@@ -59,6 +60,7 @@ export function SiteFooter({ config }: { config: SiteConfig }) {
         ))}
       </div>
       {config.footerNote ? <p>{config.footerNote}</p> : null}
+      </div>
     </footer>
   );
 }

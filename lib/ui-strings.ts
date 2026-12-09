@@ -86,6 +86,7 @@ const primary = {
   toolLineCount: "lines",
   toolDraft: "Machine draft. Check names and numbers before you publish.",
   toolOnDevice: "Free path stays on this device. The file is not uploaded.",
+  trySample: "Try a sample clip",
   navOpen: "Open menu",
   navClose: "Close menu",
   skip: "Skip to content",

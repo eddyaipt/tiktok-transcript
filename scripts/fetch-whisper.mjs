@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync, copyFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from "node:fs";
 
 const BASE = "https://huggingface.co/Xenova/whisper-tiny.en/resolve/main";
 const MODEL = "dist/runtime/whisper/Xenova/whisper-tiny.en";
@@ -53,3 +53,65 @@ for (const w of WASM) {
   copyFileSync(w.src, w.dest);
   console.log(w.dest);
 }
+
+// ffmpeg-core.wasm is ~32 MB, over the 25 MB static-file limit. Split it and
+// serve the pieces from this origin so a workers.dev Referer cannot block the load.
+const FF = "dist/runtime/ffmpeg";
+const FF_JS = "node_modules/@ffmpeg/core/dist/umd/ffmpeg-core.js";
+const FF_WASM = "node_modules/@ffmpeg/core/dist/umd/ffmpeg-core.wasm";
+if (!existsSync(FF_WASM)) throw new Error("missing @ffmpeg/core");
+const coreJs = readFileSync(FF_JS);
+const coreWasm = readFileSync(FF_WASM);
+mkdirSync(FF, { recursive: true });
+writeFileSync(`${FF}/ffmpeg-core.js`, coreJs);
+const ffParts = [];
+for (let i = 0, n = 0; i < coreWasm.length; i += PART, n++) {
+  const name = `ffmpeg-core.part${n}`;
+  writeFileSync(`${FF}/${name}`, coreWasm.subarray(i, i + PART));
+  ffParts.push(name);
+}
+const rewrite = (text) => text.replaceAll('from "./', 'from "/runtime/ffmpeg/');
+	// A blob worker cannot import sibling modules, and importScripts fails on
+	// an ESM core. Inline the two imports and eval the core from our origin.
+	const workerDir = "node_modules/@ffmpeg/ffmpeg/dist/esm/";
+	let worker = readFileSync(`${workerDir}worker.js`, "utf8");
+	for (const name of ["const.js", "errors.js"]) {
+	  const body = readFileSync(`${workerDir}${name}`, "utf8").replaceAll("export ", "");
+	  const next = worker.replace(new RegExp(`import \\{[^}]+\\} from "\\./${name}";\\n`), `${body}\n`);
+	  if (next === worker) throw new Error(`worker import ${name} not rewritten`);
+	  worker = next;
+	}
+	const coreLoad = `if (!_coreURL) _coreURL = CORE_URL;
+    const coreCode = await (await fetch(_coreURL)).text();
+    (0, eval)(coreCode + "\\n//# sourceURL=ffmpeg-core.js");
+    if (typeof createFFmpegCore !== "function") throw ERROR_IMPORT_FAILURE;
+    self.createFFmpegCore = createFFmpegCore;`;
+	if (!worker.includes("importScripts(_coreURL);")) throw new Error("worker core load not found");
+	worker = worker.replace(
+	  /try \{\s*if \(!_coreURL\)\s*_coreURL = CORE_URL;[\s\S]*?throw ERROR_IMPORT_FAILURE;\s*\}\s*\}/,
+	  coreLoad,
+	);
+	if (worker.includes("importScripts(")) throw new Error("importScripts still present");
+	writeFileSync(`${FF}/ffmpeg-worker.js`, worker);
+	for (const name of ["const.js", "errors.js", "classes.js", "types.js", "utils.js"]) {
+  writeFileSync(`${FF}/${name}`, rewrite(readFileSync(`node_modules/@ffmpeg/ffmpeg/dist/esm/${name}`, "utf8")));
+}
+writeFileSync(`${FF}/ffmpeg.mjs`, rewrite(readFileSync("node_modules/@ffmpeg/ffmpeg/dist/esm/index.js", "utf8")));
+writeFileSync(`${FF}/util.mjs`, rewrite(readFileSync("node_modules/@ffmpeg/util/dist/esm/index.js", "utf8")));
+for (const name of ["const.js", "errors.js"]) {
+  writeFileSync(`${FF}/util-${name}`, readFileSync(`node_modules/@ffmpeg/util/dist/esm/${name}`));
+}
+let utilIndex = readFileSync(`${FF}/util.mjs`, "utf8");
+utilIndex = utilIndex.replaceAll('from "/runtime/ffmpeg/errors.js"', 'from "/runtime/ffmpeg/util-errors.js"');
+utilIndex = utilIndex.replaceAll('from "/runtime/ffmpeg/const.js"', 'from "/runtime/ffmpeg/util-const.js"');
+writeFileSync(`${FF}/util.mjs`, utilIndex);
+writeFileSync(
+  `${FF}/manifest.json`,
+  JSON.stringify({
+    js: "ffmpeg-core.js",
+    wasmBytes: coreWasm.length,
+    wasmSha256: createHash("sha256").update(coreWasm).digest("hex"),
+    parts: ffParts,
+  }),
+);
+console.log("ffmpeg split", coreWasm.length, ffParts.length);
