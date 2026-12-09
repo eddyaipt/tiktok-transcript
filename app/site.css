@@ -30,7 +30,7 @@
 html { scroll-behavior: smooth; }
 body { margin: 0; min-height: 100vh; }
 a { color: var(--secondary); text-decoration: underline; text-underline-offset: 0.15em; }
-[data-prose-link] { color: #0b3d36; text-decoration: underline; text-underline-offset: 0.15em; }
+[data-prose-link] { color: var(--secondary); text-decoration: underline; text-underline-offset: 0.15em; }
 img { max-width: 100%; }
 
 .skip {
