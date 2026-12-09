@@ -32,7 +32,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
   }, [mediaUrl]);
 
   const urlBad = url.trim() !== "" && !isTikTokUrl(url) && !file;
-  const ready = Boolean(file) || isTikTokUrl(url) || urlBad;
+  const ready = Boolean(file) || url.trim() !== "";
   const primaryLabel =
     phase === "working" ? ui.working : ready ? ui.transcribe : ui.addFileFirst;
 
@@ -45,7 +45,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     if (phase === "working") return;
     if (!file && url.trim() && !isTikTokUrl(url)) {
       setPhase("error");
-      setStatus(ui.toolNeedLink);
+      setStatus(ui.invalidUrl);
       return;
     }
     if (!file) {
@@ -199,7 +199,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
         </div>
         {urlBad ? (
           <p id="url-error" className="field-error" role="alert">
-            {ui.toolNeedLink}
+            {ui.invalidUrl}
           </p>
         ) : null}
       </div>
@@ -212,7 +212,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
         onClick={() => {
           if (!file && url.trim() && !isTikTokUrl(url)) {
             setPhase("error");
-            setStatus(ui.toolNeedLink);
+            setStatus(ui.invalidUrl);
             return;
           }
           if (!file) {

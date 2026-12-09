@@ -40,11 +40,13 @@ img { max-width: 100%; }
 }
 .skip:focus { top: 0.5rem; }
 
-.site-header { width: 100%; margin: 0; padding: 0; box-sizing: border-box; }
-	.bar {
-	  display: flex; align-items: center; gap: 1rem;
+.site-header {
 	  width: 100%; max-width: var(--container, 1200px); margin: 0 auto;
 	  padding: 0.85rem var(--gutter, clamp(16px, 4vw, 32px)); box-sizing: border-box;
+	}
+	.bar {
+	  display: flex; align-items: center; gap: 1rem;
+	  width: 100%; margin: 0; padding: 0; box-sizing: border-box;
 	}
 .brand { color: var(--text); text-decoration: none; font-weight: 650; letter-spacing: -0.02em; }
 .nav { display: flex; gap: 1rem; margin-left: 0.5rem; }
@@ -193,7 +195,7 @@ img { max-width: 100%; }
   html { scroll-behavior: auto; }
 }
 
-.site-header .bar { width: 100%; max-width: var(--container, 1200px); }
+.site-header .bar { width: 100%; }
 	p.ss-container, div.ss-container {
 	  width: 100%;
 	  max-width: var(--container, 1200px);
