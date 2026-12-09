@@ -35,7 +35,7 @@ export function HomePage({ config }: { config: SiteConfig }) {
       </a>
       <SiteHeader config={config} currentPath="/" />
       <main id="main">
-        <section className="hero">
+        <section className="hero" data-capability="tiktok-transcript" data-operation="tool-spec">
           <div className="wrap">
             <h1>{home.h1}</h1>
             <p className="lede">{home.heroText}</p>
