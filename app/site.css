@@ -152,10 +152,26 @@ img { max-width: 100%; }
 .bill-toggle button { min-height: 44px; padding: 0 1rem; border-radius: 8px; border: 0; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .bill-toggle button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .plan-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.pack-row { grid-template-columns: minmax(220px, 28rem); }
 .plan { background: var(--surface); border-radius: var(--radius); padding: 1.1rem; display: grid; gap: 0.5rem; align-content: start; }
+.plan h3 { margin: 0; font-size: 1.2rem; }
+.plan p, .plan li { margin: 0; max-width: 62ch; line-height: 1.55; }
+.plan .soon { color: var(--text-muted); }
+.band#comparison p, .band#faq p, .page-lead .lede { max-width: 68ch; }
+.plan ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.35rem; }
+.plan .btn { justify-self: start; }
 .plan.rec { outline: 2px solid var(--accent); }
+.plan .mark { color: var(--accent); font-weight: 650; }
 .plan .price { font-size: 2rem; margin: 0; font-family: var(--heading-font); }
-.plan .price span { font-size: 1rem; color: var(--text-muted); }
+.plan .price.alt { font-size: 1.05rem; color: var(--text-muted); font-family: inherit; font-weight: 450; }
+.plan .price.alt.on { color: var(--accent); }
+.prose p, .page-lead .lede { max-width: 68ch; line-height: 1.55; }
+.table-scroll { overflow-x: auto; margin-top: 1rem; }
+table { width: 100%; border-collapse: collapse; min-width: 36rem; }
+caption { text-align: left; font-weight: 650; margin-bottom: 0.5rem; }
+th, td { text-align: left; padding: 0.7rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { color: var(--accent); }
+.bill-toggle button:disabled { opacity: 0.72; cursor: default; }
 .contact-form { display: grid; gap: 0.8rem; max-width: 40rem; padding-bottom: 1rem; }
 .contact-form label { display: grid; gap: 0.3rem; }
 
