@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PaywallMoments } from "@/components/Paywall";
+import { recordExport, recordTaskComplete, recordTaskError, recordTaskStart } from "@/lib/events";
 import { formatBody, isTikTokUrl, pad, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
 
 /**
@@ -132,6 +133,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       pointAtFile();
       return;
     }
+    recordTaskStart();
     if (await fileHasNoMedia(clip)) {
       finishNoSpeech(clip);
       return;
@@ -158,10 +160,12 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       setStatus(ui.done);
       setProgress(1);
       mirrorState("success");
-    } catch {
+      recordTaskComplete();
+    } catch (err) {
       // A file the browser cannot decode is not a crash: the job finished
       // and found no speech-level audio.
       finishNoSpeech(clip);
+      recordTaskError("decode");
     }
   }
 
@@ -173,6 +177,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     a.href = URL.createObjectURL(blob);
     a.download = `tiktok-transcript.${fmt}`;
     a.click();
+    recordExport(fmt);
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
