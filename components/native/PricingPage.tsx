@@ -151,8 +151,8 @@ function PlanCard({
   href?: string;
 }) {
   if (!item) return null;
-  const paid = item.title === "Creator" || item.title === "Studio";
-  const label = paid ? (yearly ? `Get ${item.title} yearly` : CTA[item.title]) : CTA[item.title] ?? item.title;
+  const label = CTA[item.title] ?? item.title;
+  const yearlyLabel = yearlyNote ? CTA[yearlyNote.title] : undefined;
   const monthly = splitOffer(item.body);
   const annual = yearlyNote ? splitOffer(yearlyNote.body) : null;
   const headline = yearly && annual ? annual.price : monthly.price;
@@ -160,6 +160,7 @@ function PlanCard({
   return (
     <article className={recommended ? "plan rec" : "plan"}>
       <h3>{item.title}</h3>
+      {yearlyNote ? <h4>{yearlyNote.title}</h4> : null}
       {recommended ? <p className="mark">Recommended</p> : null}
       <p className="price">{headline}</p>
       {aside ? <p className={yearly ? "price alt" : "price alt on"}>{aside}</p> : null}
@@ -167,13 +168,18 @@ function PlanCard({
         {monthly.facts.map((bit) => (
           <li key={bit}>{bit}</li>
         ))}
-        {annual ? <li>{annual.facts.join(" ")}</li> : null}
+        {annual?.facts.map((bit) => (
+          <li key={bit}>{bit}</li>
+        ))}
       </ul>
       {href ? (
-        <a className="btn" href={href}>{label}</a>
+        <a className="btn" href={href}>{yearly && yearlyLabel ? yearlyLabel : label}</a>
       ) : (
-        <p className="soon">Coming soon</p>
+        <p className="soon">{yearly && yearlyLabel ? yearlyLabel : label}</p>
       )}
+      {yearlyLabel && yearlyLabel !== label ? (
+        <p className="period-label">{yearly ? label : yearlyLabel}</p>
+      ) : null}
     </article>
   );
 }

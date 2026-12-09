@@ -157,6 +157,7 @@ img { max-width: 100%; }
 .plan h3 { margin: 0; font-size: 1.2rem; }
 .plan p, .plan li { margin: 0; max-width: 62ch; line-height: 1.55; }
 .plan .soon { color: var(--text-muted); }
+.plan h4 { margin: 0; font-size: 1rem; font-weight: 650; }
 .band#comparison p, .band#faq p, .page-lead .lede { max-width: 68ch; }
 .plan ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.35rem; }
 .plan .btn { justify-self: start; }
