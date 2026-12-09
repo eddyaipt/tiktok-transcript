@@ -195,7 +195,6 @@ export type SiteConfig = {
   ogImage?: string | null;
   brandLogo?: string | null;
   assetPlan?: AssetPlanEntry[];
-  nav?: { label: string; href: string }[];
   footerGroups?: { title: string; links: { label: string; href: string }[] }[];
   footerNote?: string | null;
   /** The site's own domain mailbox (hello@domain), set at build once it is live; null before launch. */

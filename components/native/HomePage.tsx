@@ -33,7 +33,7 @@ export function HomePage({ config }: { config: SiteConfig }) {
       <a className="skip" href="#tool">
         {t.skip}
       </a>
-      <SiteHeader config={config} />
+      <SiteHeader config={config} currentPath="/" />
       <main id="main">
         <section className="hero" id="tool">
           <div className="wrap hero-grid">
@@ -41,7 +41,7 @@ export function HomePage({ config }: { config: SiteConfig }) {
               <h1>{home.h1}</h1>
               <p className="lede">{home.heroText}</p>
             </div>
-            <TranscriptTool t={t} />
+            <TranscriptTool ui={t} />
           </div>
         </section>
         {sections.map((section) => (

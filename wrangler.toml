@@ -19,6 +19,7 @@ enabled = true
 binding = "CF_VERSION_METADATA"
 
 [vars]
+SHIPSITE_PROJECT_ID = "prj_1a943c89-875"
 NEXT_PUBLIC_SITE_URL = "https://prj-1a943c89-875-tiktok-transcri.shipsite-preview.dev"
 SHIPSITE_ENVIRONMENT = "production"
 
@@ -38,9 +39,15 @@ enabled = true
 [env.preview.version_metadata]
 binding = "CF_VERSION_METADATA"
 
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "tiktok-transcript-preview"
+database_id = "f09c9b15-dd18-42ff-bca3-76df840cf1a1"
+
 [env.preview.vars]
 NEXT_PUBLIC_SITE_URL = "https://prj-1a943c89-875-tiktok-transcri.shipsite-preview.dev"
 SHIPSITE_ENVIRONMENT = "preview"
+SHIPSITE_PROJECT_ID = "prj_1a943c89-875"
 
 [env.production]
 name = "shipsite-site-prj-1a943c89-875-tiktok-transcri"
@@ -58,6 +65,12 @@ enabled = true
 [env.production.version_metadata]
 binding = "CF_VERSION_METADATA"
 
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "tiktok-transcript-production"
+database_id = "28648aeb-1289-469f-9e16-4eb2a7b5f7fa"
+
 [env.production.vars]
 NEXT_PUBLIC_SITE_URL = "https://prj-1a943c89-875-tiktok-transcri.shipsite-preview.dev"
 SHIPSITE_ENVIRONMENT = "production"
+SHIPSITE_PROJECT_ID = "prj_1a943c89-875"

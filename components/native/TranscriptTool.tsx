@@ -11,7 +11,6 @@ type Phase = "empty" | "ready" | "working" | "done" | "error";
 export function TranscriptTool({ ui }: { ui: Ui }) {
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [cloud, setCloud] = useState(false);
   const [phase, setPhase] = useState<Phase>("empty");
   const [status, setStatus] = useState("");
   const [progress, setProgress] = useState(0);
@@ -52,30 +51,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     if (url.trim() && !isTikTokUrl(url)) {
       setPhase("error");
       setStatus(ui.invalidUrl);
-      return;
-    }
-    if (cloud) {
-      setPhase("working");
-      setProgress(0.1);
-      setStatus(ui.cloudSending);
-      try {
-        const res = await fetch("/api/transcript/cloud", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ url: url.trim() }),
-        });
-        if (res.status === 503) {
-          setPhase("error");
-          setStatus(ui.cloudOff);
-          return;
-        }
-        const body = (await res.json()) as { error?: string; id?: string };
-        setPhase("error");
-        setStatus(body.error === "sign_in_required" ? ui.cloudSignIn : ui.cloudOff);
-      } catch {
-        setPhase("error");
-        setStatus(ui.cloudOff);
-      }
       return;
     }
     setPhase("working");
@@ -215,10 +190,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
             {ui.invalidUrl}
           </p>
         ) : null}
-        <label className="cloud">
-          <input type="checkbox" checked={cloud} onChange={(e) => setCloud(e.target.checked)} />
-          <span>{ui.cloudSwitch}</span>
-        </label>
       </div>
       <button
         type="button"

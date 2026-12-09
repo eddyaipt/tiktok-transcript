@@ -188,13 +188,14 @@ async function api(request, env, url) {
     const body = await request.json().catch(() => ({}));
     const email = String(body.email ?? "").trim();
     const message = String(body.message ?? "").trim();
+    const name = String(body.name ?? "").trim();
     if (!email.includes("@") || !message) return json({ ok: false, error: "Write an email and a message." }, 400);
-    if (env.DB) {
-      await env.DB.prepare("INSERT INTO contact_messages (id, email, message, created_at) VALUES (?, ?, ?, ?)")
-        .bind(crypto.randomUUID(), email, message, new Date().toISOString())
-        .run();
-    }
-    return json({ ok: true, stored: Boolean(env.DB) });
+    if (!env.DB) return json({ ok: false, error: "The inbox is not ready." }, 503);
+    const id = `msg_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    await env.DB.prepare("INSERT INTO shipsite_contact_messages (id, path, payload, created_at) VALUES (?, ?, ?, ?)")
+      .bind(id, String(body.path ?? "/contact/"), JSON.stringify({ name, email, message }), new Date().toISOString())
+      .run();
+    return json({ ok: true, stored: true });
   }
   if (path === "/api/pay/plan") {
     return json({
@@ -214,7 +215,7 @@ async function api(request, env, url) {
     return json({ keysBound: Boolean(key), mode: String(key).startsWith("sk_live_") || String(key).startsWith("rk_live_") ? "live" : "test", project: env.SHIPSITE_PROJECT_ID ?? null, products: [] });
   }
   if (path === "/api/pay/checkout") {
-    return new Response("Checkout is not connected yet. Add a payment key to buy a plan.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+    return new Response("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Plans are not on sale</title></head><body><main><h1>Plans are not on sale yet</h1><p>The free transcript on your device is available now. Paid plans open when checkout is connected.</p><p><a href=\"/\">Back to the transcript tool</a></p></main></body></html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
   }
   if (path === "/api/transcript/cloud" && request.method === "POST") {
     return handleCloud(request, env);
