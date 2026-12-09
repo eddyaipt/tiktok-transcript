@@ -182,8 +182,63 @@ async function cloudStatus(id, env) {
   });
 }
 
+const SERVER_EVENT_NAMES = new Set(["purchase", "refund", "checkout_started", "checkout_completed"]);
+
+function eventId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return `evt_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+const EVENT_RATE = new Map();
+
+function eventRateOk(ip, visit) {
+  const now = Date.now();
+  const windowMs = 60_000;
+  const key = visit || ip || "unknown";
+  const hits = (EVENT_RATE.get(key) || []).filter((t) => now - t < windowMs);
+  if (hits.length >= 60) {
+    EVENT_RATE.set(key, hits);
+    return false;
+  }
+  hits.push(now);
+  EVENT_RATE.set(key, hits);
+  if (EVENT_RATE.size > 2000) {
+    for (const [k, times] of EVENT_RATE) {
+      if (!times.some((t) => now - t < windowMs)) EVENT_RATE.delete(k);
+    }
+  }
+  return true;
+}
+
+async function handleSiteEvent(request, env) {
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
+  const visit = request.headers.get("x-shipsite-qa-visit") || "";
+  if (!eventRateOk(ip, visit)) return json({ error: "rate_limited" }, 429);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return json({ error: "invalid_body" }, 400);
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (!/^[a-z][a-z0-9_]{1,39}$/.test(name)) return json({ error: "invalid_name" }, 400);
+  if (SERVER_EVENT_NAMES.has(name)) return json({ error: "server_event" }, 400);
+  if (!env.DB) return json({ error: "store_unavailable" }, 503);
+  const pagePath = typeof body.path === "string" && body.path.startsWith("/") ? body.path.slice(0, 512) : "/";
+  const props = body.props && typeof body.props === "object" && !Array.isArray(body.props) ? body.props : {};
+  // Aggregate mode stores no visitor id. A sid is kept only when the config
+  // names measurement mode full; this site does not, so a posted sid is dropped.
+  const sid = null;
+  const id = eventId();
+  const occurredAt = new Date().toISOString();
+  const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+  await env.DB.prepare("DELETE FROM shipsite_events WHERE occurred_at < ?").bind(cutoff).run();
+  await env.DB.prepare("INSERT INTO shipsite_events (id, name, path, props, occurred_at, sid) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(id, name, pagePath, JSON.stringify(props), occurredAt, sid)
+    .run();
+  return json({ ok: true, id, occurred_at: occurredAt });
+}
+
 async function api(request, env, url) {
   const path = url.pathname;
+  if (path === "/api/_site/events") return handleSiteEvent(request, env);
   if (path === "/api/contact" && request.method === "POST") {
     const body = await request.json().catch(() => ({}));
     const email = String(body.email ?? "").trim();

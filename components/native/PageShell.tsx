@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { SiteConfig } from "@/lib/site-config";
+import { EventReporter } from "@/components/site/EventReporter";
 import { SiteHeader, SiteFooter } from "@/components/site/SiteChrome";
 
 export function PageShell({
@@ -16,6 +17,7 @@ export function PageShell({
       <a className="skip" href="#main">
         Skip to content
       </a>
+      <EventReporter />
       <SiteHeader config={config} currentPath={currentPath} />
       <main id="main">{children}</main>
       <SiteFooter config={config} />

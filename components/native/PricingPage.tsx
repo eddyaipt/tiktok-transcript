@@ -2,84 +2,185 @@
 
 import { useState } from "react";
 import type { NativeRouteProps } from "./registry";
-import { PageShell, Sections } from "./PageShell";
+import { PageShell } from "./PageShell";
+import pricing from "@/content/pricing.json";
 
-const MONTHLY = [
-  { id: "creator", name: "Creator", price: "$9", unit: "a month", note: "600 cloud audio minutes a month", recommended: true },
-  { id: "studio", name: "Studio", price: "$15", unit: "a month", note: "1200 cloud audio minutes a month", recommended: false },
-];
-const YEARLY = [
-  { id: "creator-annual", name: "Creator yearly", price: "$7.50", unit: "a month", note: "Billed $90 a year. Save 17%.", recommended: true },
-  { id: "studio-annual", name: "Studio yearly", price: "$12.50", unit: "a month", note: "Billed $150 a year. Save 17%.", recommended: false },
-];
+type Item = { title: string; body: string };
+type Row = { cells: string[] };
+type Section = {
+  id: string;
+  title: string;
+  body: string;
+  items?: Item[];
+  table?: { caption: string; columns: string[]; rows: Row[] };
+};
+type Faq = { question: string; answer: string };
 
-export function PricingPage({ content, route, config }: NativeRouteProps) {
-  const [annual, setAnnual] = useState(false);
-  const plans = annual ? YEARLY : MONTHLY;
-  const sections = (content.sections ?? []) as Parameters<typeof Sections>[0]["sections"];
+const CTA: Record<string, string> = {
+  Free: "Start free on this device",
+  Creator: "Get Creator",
+  Studio: "Get Studio",
+  "200 minutes": "Buy 200 minutes",
+};
+
+function rich(text: string) {
+  const parts = String(text ?? "").split(/(\[[^\]]+\]\([^)]+\))/g);
+  return parts.map((part, i) => {
+    const m = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+    if (!m) return <span key={i}>{part}</span>;
+    return (
+      <a key={i} href={m[2]}>
+        {m[1]}
+      </a>
+    );
+  });
+}
+
+export function PricingPage({ route, config }: NativeRouteProps) {
+  const [period, setPeriod] = useState<"month" | "year">("month");
+  const sections = (pricing.sections ?? []) as Section[];
+  const plans = sections.find((s) => s.id === "plans");
+  const comparison = sections.find((s) => s.id === "comparison");
+  const faqSection = sections.find((s) => s.id === "faq");
+  const faqs = (pricing.faq ?? []) as Faq[];
+  const items = plans?.items ?? [];
+  const free = items.find((item) => item.title === "Free");
+  const pack = items.find((item) => item.title === "200 minutes");
+  const yearly = period === "year";
+
   return (
     <PageShell currentPath={route.path} config={config}>
       <div className="ss-container page-lead">
-        <h1>{content.h1}</h1>
-        <p>{renderCopy(content.heroText)}</p>
+        <h1>{pricing.h1}</h1>
+        <p className="lede">{pricing.heroText}</p>
       </div>
-      <div className="ss-container">
-        <div className="bill-toggle" role="group" aria-label="Billing period">
-          <button type="button" aria-pressed={!annual} onClick={() => setAnnual(false)}>
-            Monthly
-          </button>
-          <button type="button" aria-pressed={annual} onClick={() => setAnnual(true)}>
-            Yearly
-          </button>
+
+      <section id="plans" className="band" aria-labelledby="plans-h">
+        <div className="wrap">
+          <h2 id="plans-h">{plans?.title}</h2>
+          <p>{plans?.body}</p>
+          <div className="bill-toggle" role="group" aria-label="Billing period">
+            <button type="button" aria-pressed={!yearly} onClick={() => setPeriod("month")}>
+              Monthly
+            </button>
+            <button type="button" aria-pressed={yearly} onClick={() => setPeriod("year")}>
+              Yearly
+            </button>
+          </div>
+          <div className="plan-grid">
+            {free ? <PlanCard item={free} href="/" /> : null}
+            <PlanCard
+              item={items.find((item) => item.title === "Creator")}
+              yearlyNote={items.find((item) => item.title === "Creator yearly")}
+              yearly={yearly}
+              recommended
+            />
+            <PlanCard
+              item={items.find((item) => item.title === "Studio")}
+              yearlyNote={items.find((item) => item.title === "Studio yearly")}
+              yearly={yearly}
+            />
+          </div>
+          {pack ? (
+            <div className="plan-grid pack-row">
+              <PlanCard item={pack} />
+            </div>
+          ) : null}
         </div>
-        <div className="plan-grid">
-          <article className="plan">
-            <h2>Free</h2>
-            <p className="price">$0</p>
-            <p>No sign-up and no count. The result is made on this device.</p>
-            <a className="btn ghost" href="/">
-              Start free on this device
-            </a>
-          </article>
-          {plans.map((plan) => (
-            <article key={plan.id} className={plan.recommended ? "plan rec" : "plan"} data-shipsite-plan={plan.id}>
-              <h2>{plan.name}</h2>
-              <p className="price">
-                {plan.price} <span>{plan.unit}</span>
-              </p>
-              <p>{plan.note}</p>
-              <p className="soon">Checkout opens when sales start.</p>
-            </article>
-          ))}
-          <article className="plan" data-shipsite-plan="pack-200">
-            <h2>200 minutes</h2>
-            <p className="price">
-              $19 <span>once</span>
-            </p>
-            <p>200 cloud audio minutes that never expire.</p>
-            <p className="soon">Checkout opens when sales start.</p>
-          </article>
+      </section>
+
+      {comparison?.table ? (
+        <section id="comparison" className="band" aria-labelledby="comparison-h">
+          <div className="wrap">
+            <h2 id="comparison-h">{comparison.title}</h2>
+            <p>{comparison.body}</p>
+            <div className="table-scroll">
+              <table>
+                <caption>{comparison.table.caption}</caption>
+                <thead>
+                  <tr>
+                    {comparison.table.columns.map((col) => (
+                      <th key={col} scope="col">{col}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {comparison.table.rows.map((row) => (
+                    <tr key={row.cells[0]}>
+                      {row.cells.map((cell, i) =>
+                        i === 0 ? <th key={cell} scope="row">{cell}</th> : <td key={`${row.cells[0]}-${i}`}>{cell}</td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      <section id="faq" className="band" aria-labelledby="faq-h">
+        <div className="wrap">
+          <h2 id="faq-h">{faqSection?.title}</h2>
+          <p>{faqSection?.body}</p>
+          <div className="faq">
+            {faqs.map((item) => (
+              <details key={item.question}>
+                <summary>{item.question}</summary>
+                <p>{rich(item.answer)}</p>
+              </details>
+            ))}
+          </div>
         </div>
-      </div>
-      <Sections sections={sections} />
+      </section>
     </PageShell>
   );
 }
 
+function PlanCard({
+  item,
+  yearlyNote,
+  yearly,
+  recommended,
+  href,
+}: {
+  item?: Item;
+  yearlyNote?: Item;
+  yearly?: boolean;
+  recommended?: boolean;
+  href?: string;
+}) {
+  if (!item) return null;
+  const paid = item.title === "Creator" || item.title === "Studio";
+  const label = paid ? (yearly ? `Get ${item.title} yearly` : CTA[item.title]) : CTA[item.title] ?? item.title;
+  const monthly = splitOffer(item.body);
+  const annual = yearlyNote ? splitOffer(yearlyNote.body) : null;
+  const headline = yearly && annual ? annual.price : monthly.price;
+  const aside = yearly && annual ? monthly.price : annual?.price;
+  return (
+    <article className={recommended ? "plan rec" : "plan"}>
+      <h3>{item.title}</h3>
+      {recommended ? <p className="mark">Recommended</p> : null}
+      <p className="price">{headline}</p>
+      {aside ? <p className={yearly ? "price alt" : "price alt on"}>{aside}</p> : null}
+      <ul>
+        {monthly.facts.map((bit) => (
+          <li key={bit}>{bit}</li>
+        ))}
+        {annual ? <li>{annual.facts.join(" ")}</li> : null}
+      </ul>
+      {href ? (
+        <a className="btn" href={href}>{label}</a>
+      ) : (
+        <p className="soon">Coming soon</p>
+      )}
+    </article>
+  );
+}
 
-function renderCopy(value: string) {
-  const text = String(value ?? "");
-  const chunks = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g);
-  return chunks.map((chunk, index) => {
-    const bold = /^\*\*([^*]+)\*\*$/.exec(chunk);
-    if (bold) return <strong key={index}>{bold[1]}</strong>;
-    const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(chunk);
-    if (!link) return chunk;
-    const label = link[1];
-    const href = link[2];
-    if (href.startsWith("https://")) {
-      return <a key={index} href={href} data-prose-link="" rel="nofollow noopener" target="_blank">{label}</a>;
-    }
-    return <a key={index} href={href} data-prose-link="">{label}</a>;
-  });
+function splitOffer(body: string) {
+  const sentences = body.split(/(?<=\.)\s+/).map((part) => part.trim()).filter(Boolean);
+  const price = sentences.find((part) => part.startsWith("$"))?.replace(/\.\s*$/, "") ?? "";
+  const facts = sentences.filter((part) => !part.startsWith("$"));
+  return { price, facts };
 }
