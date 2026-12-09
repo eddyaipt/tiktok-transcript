@@ -2,6 +2,7 @@ import { uiStringsFor } from "@/lib/ui-strings";
 import type { SiteConfig } from "@/lib/site-config";
 import home from "@/content/home.json";
 import { SiteHeader, SiteFooter } from "@/components/site/SiteChrome";
+import { EventReporter } from "@/components/site/EventReporter";
 import { TranscriptTool } from "./TranscriptTool";
 
 type Section = {
@@ -33,6 +34,7 @@ export function HomePage({ config }: { config: SiteConfig }) {
       <a className="skip" href="#tool">
         {t.skip}
       </a>
+      <EventReporter />
       <SiteHeader config={config} currentPath="/" />
       <main id="main">
         <section

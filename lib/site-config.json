@@ -840,5 +840,12 @@
       "own_domain",
       "google_sign_in"
     ]
+  },
+  "analyticsTags": {
+    "ga4": "G-HCP6JVX97F",
+    "plausible": {
+      "domain": "tiktoktranscript.net",
+      "src": "https://plausible.shipsolo.io/js/script.js"
+    }
   }
 }
