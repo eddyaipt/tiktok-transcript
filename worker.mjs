@@ -184,6 +184,22 @@ async function cloudStatus(id, env) {
 
 const SERVER_EVENT_NAMES = new Set(["purchase", "refund", "checkout_started", "checkout_completed"]);
 
+/** The smoke stack and a fresh D1 do not run migrations/. Create the table once. */
+let eventsTableReady = null;
+function ensureEventsTable(env) {
+  if (!eventsTableReady) {
+    eventsTableReady = env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS shipsite_events (id TEXT PRIMARY KEY, name TEXT, path TEXT, props TEXT, occurred_at TEXT, sid TEXT)",
+    )
+      .run()
+      .catch((error) => {
+        eventsTableReady = null;
+        throw error;
+      });
+  }
+  return eventsTableReady;
+}
+
 function eventId() {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
   return `evt_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
@@ -221,6 +237,7 @@ async function handleSiteEvent(request, env) {
   if (!/^[a-z][a-z0-9_]{1,39}$/.test(name)) return json({ error: "invalid_name" }, 400);
   if (SERVER_EVENT_NAMES.has(name)) return json({ error: "server_event" }, 400);
   if (!env.DB) return json({ error: "store_unavailable" }, 503);
+  await ensureEventsTable(env);
   const pagePath = typeof body.path === "string" && body.path.startsWith("/") ? body.path.slice(0, 512) : "/";
   const props = body.props && typeof body.props === "object" && !Array.isArray(body.props) ? body.props : {};
   // Aggregate mode stores no visitor id. A sid is kept only when the config
