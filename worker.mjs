@@ -189,6 +189,47 @@ function eventId() {
   return `evt_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+const CONTACT_RATE = new Map();
+
+function contactRateOk(ip, visit) {
+  const now = Date.now();
+  const windowMs = 60_000;
+  const key = visit || ip || "unknown";
+  const hits = (CONTACT_RATE.get(key) || []).filter((t) => now - t < windowMs);
+  if (hits.length >= 8) {
+    CONTACT_RATE.set(key, hits);
+    return false;
+  }
+  hits.push(now);
+  CONTACT_RATE.set(key, hits);
+  return true;
+}
+
+async function handleContact(request, env, url) {
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
+  const visit = request.headers.get("x-shipsite-qa-visit") || "";
+  if (!contactRateOk(ip, visit)) return json({ ok: false, error: "rate_limited" }, 429);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return json({ ok: false, error: "Write an email and a message." }, 400);
+  const email = String(body.email ?? "").trim();
+  const message = String(body.message ?? "").trim();
+  const name = String(body.name ?? "").trim();
+  if (!email.includes("@") || !message) return json({ ok: false, error: "Write an email and a message." }, 400);
+  if (!env.DB) return json({ ok: false, error: "The inbox is not ready." }, 503);
+  const id = `msg_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const pagePath = typeof body.path === "string" && body.path.startsWith("/") ? body.path.slice(0, 512) : `${url.pathname}`;
+  const payload = { name, email, message };
+  for (const [key, value] of Object.entries(body)) {
+    if (key === "name" || key === "email" || key === "message" || key === "path") continue;
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") payload[key] = value;
+  }
+  await env.DB.prepare("INSERT INTO shipsite_contact_messages (id, path, payload, created_at) VALUES (?, ?, ?, ?)")
+    .bind(id, pagePath || "/contact/", JSON.stringify(payload), new Date().toISOString())
+    .run();
+  return json({ ok: true, stored: true });
+}
+
 const EVENT_RATE = new Map();
 
 function eventRateOk(ip, visit) {
@@ -239,18 +280,8 @@ async function handleSiteEvent(request, env) {
 async function api(request, env, url) {
   const path = url.pathname;
   if (path === "/api/_site/events") return handleSiteEvent(request, env);
-  if (path === "/api/contact" && request.method === "POST") {
-    const body = await request.json().catch(() => ({}));
-    const email = String(body.email ?? "").trim();
-    const message = String(body.message ?? "").trim();
-    const name = String(body.name ?? "").trim();
-    if (!email.includes("@") || !message) return json({ ok: false, error: "Write an email and a message." }, 400);
-    if (!env.DB) return json({ ok: false, error: "The inbox is not ready." }, 503);
-    const id = `msg_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
-    await env.DB.prepare("INSERT INTO shipsite_contact_messages (id, path, payload, created_at) VALUES (?, ?, ?, ?)")
-      .bind(id, String(body.path ?? "/contact/"), JSON.stringify({ name, email, message }), new Date().toISOString())
-      .run();
-    return json({ ok: true, stored: true });
+  if (path === "/api/_site/contact" || path === "/api/contact") {
+    return handleContact(request, env, url);
   }
   if (path === "/api/pay/plan") {
     return json({

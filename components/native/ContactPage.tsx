@@ -16,10 +16,15 @@ export function ContactPage({ content, route, config }: NativeRouteProps) {
     setStatus("Sending.");
     setPending(true);
     try {
-      const res = await fetch("/api/contact", {
+      const res = await fetch("/api/_site/contact", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: data.get("email"), message: data.get("message") }),
+        body: JSON.stringify({
+          name: data.get("name"),
+          email: data.get("email"),
+          message: data.get("message"),
+          path: "/contact/",
+        }),
       });
       if (!res.ok) throw new Error("fail");
       setStatus("Sent. The owner can act on it.");
