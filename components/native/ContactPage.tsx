@@ -35,9 +35,9 @@ export function ContactPage({ content, route, config }: NativeRouteProps) {
     <PageShell currentPath={route.path} config={config}>
       <div className="ss-container page-lead">
         <h1>{content.h1}</h1>
-        <p>{content.heroText}</p>
+        <p>{renderCopy(content.heroText)}</p>
       </div>
-      <form className="ss-container contact-form" data-shipsite-contact onSubmit={onSubmit}>
+      <form className="ss-container contact-form" data-shipsite-contact data-capability="contact-message" data-operation="text-transform" onSubmit={onSubmit}>
         <label>
           Email
           <input type="email" name="email" required autoComplete="email" />
@@ -56,4 +56,22 @@ export function ContactPage({ content, route, config }: NativeRouteProps) {
       <Sections sections={sections} />
     </PageShell>
   );
+}
+
+
+function renderCopy(value: string) {
+  const text = String(value ?? "");
+  const chunks = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g);
+  return chunks.map((chunk, index) => {
+    const bold = /^\*\*([^*]+)\*\*$/.exec(chunk);
+    if (bold) return <strong key={index}>{bold[1]}</strong>;
+    const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(chunk);
+    if (!link) return chunk;
+    const label = link[1];
+    const href = link[2];
+    if (href.startsWith("https://")) {
+      return <a key={index} href={href} data-prose-link="" rel="nofollow noopener" target="_blank">{label}</a>;
+    }
+    return <a key={index} href={href} data-prose-link="">{label}</a>;
+  });
 }

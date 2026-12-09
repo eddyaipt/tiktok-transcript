@@ -21,7 +21,7 @@ export function PricingPage({ content, route, config }: NativeRouteProps) {
     <PageShell currentPath={route.path} config={config}>
       <div className="ss-container page-lead">
         <h1>{content.h1}</h1>
-        <p>{content.heroText}</p>
+        <p>{renderCopy(content.heroText)}</p>
       </div>
       <div className="ss-container">
         <div className="bill-toggle" role="group" aria-label="Billing period">
@@ -48,14 +48,7 @@ export function PricingPage({ content, route, config }: NativeRouteProps) {
                 {plan.price} <span>{plan.unit}</span>
               </p>
               <p>{plan.note}</p>
-              <a
-                className="btn primary"
-                href={`/api/pay/checkout?plan=${plan.id}`}
-                data-shipsite-checkout
-                data-product={plan.id}
-              >
-                Get {plan.name}
-              </a>
+              <p className="soon">Checkout opens when sales start. Use the free path on this device.</p>
             </article>
           ))}
           <article className="plan" data-shipsite-plan="pack-200">
@@ -64,13 +57,29 @@ export function PricingPage({ content, route, config }: NativeRouteProps) {
               $19 <span>once</span>
             </p>
             <p>200 cloud audio minutes that never expire.</p>
-            <a className="btn ghost" href="/api/pay/checkout?plan=pack-200" data-shipsite-checkout data-product="pack-200">
-              Buy 200 minutes
-            </a>
+            <p className="soon">Checkout opens when sales start.</p>
           </article>
         </div>
       </div>
       <Sections sections={sections} />
     </PageShell>
   );
+}
+
+
+function renderCopy(value: string) {
+  const text = String(value ?? "");
+  const chunks = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g);
+  return chunks.map((chunk, index) => {
+    const bold = /^\*\*([^*]+)\*\*$/.exec(chunk);
+    if (bold) return <strong key={index}>{bold[1]}</strong>;
+    const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(chunk);
+    if (!link) return chunk;
+    const label = link[1];
+    const href = link[2];
+    if (href.startsWith("https://")) {
+      return <a key={index} href={href} data-prose-link="" rel="nofollow noopener" target="_blank">{label}</a>;
+    }
+    return <a key={index} href={href} data-prose-link="">{label}</a>;
+  });
 }

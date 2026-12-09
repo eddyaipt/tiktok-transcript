@@ -1,17 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import type { SiteConfig } from "@/lib/site-config";
 
-type ChromeProps = { config: SiteConfig; currentPath: string };
+type ChromeProps = { config: SiteConfig; currentPath?: string };
 
 function pathOf(href: string) {
   return href.endsWith("/") ? href : `${href}/`;
 }
 
-export function SiteHeader({ config, currentPath }: ChromeProps) {
+export function SiteHeader({ config }: ChromeProps) {
   const [open, setOpen] = useState(false);
-  const here = currentPath.endsWith("/") ? currentPath : `${currentPath}/`;
+  const pathname = usePathname() || "/";
+  const here = pathname.endsWith("/") ? pathname : `${pathname}/`;
   const nav = config.nav ?? [];
   return (
     <header className="site-header">
@@ -20,6 +22,7 @@ export function SiteHeader({ config, currentPath }: ChromeProps) {
       </a>
       <div className="bar">
         <a className="brand" href="/">
+          {config.brandLogo ? <img className="brand-logo" src={config.brandLogo} alt="" /> : null}
           {config.brandName}
         </a>
         <nav className={open ? "nav open" : "nav"} aria-label="Pages">

@@ -7,7 +7,7 @@ export function AboutPage({ content, route, config }: NativeRouteProps) {
     <PageShell currentPath={route.path} config={config}>
       <div className="ss-container page-lead">
         <h1>{content.h1}</h1>
-        <p>{content.heroText}</p>
+        <p>{renderCopy(content.heroText)}</p>
         <p>
           <a className="btn primary" href="/">
             Get a transcript
@@ -17,4 +17,22 @@ export function AboutPage({ content, route, config }: NativeRouteProps) {
       <Sections sections={sections} />
     </PageShell>
   );
+}
+
+
+function renderCopy(value: string) {
+  const text = String(value ?? "");
+  const chunks = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g);
+  return chunks.map((chunk, index) => {
+    const bold = /^\*\*([^*]+)\*\*$/.exec(chunk);
+    if (bold) return <strong key={index}>{bold[1]}</strong>;
+    const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(chunk);
+    if (!link) return chunk;
+    const label = link[1];
+    const href = link[2];
+    if (href.startsWith("https://")) {
+      return <a key={index} href={href} data-prose-link="" rel="nofollow noopener" target="_blank">{label}</a>;
+    }
+    return <a key={index} href={href} data-prose-link="">{label}</a>;
+  });
 }

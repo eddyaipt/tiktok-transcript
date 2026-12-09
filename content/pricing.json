@@ -13,36 +13,31 @@
       "label": "Get Creator",
       "href": "/pricing/",
       "primary": true,
-      "action": "checkout",
-      "product": "creator"
+      "action": "none"
     },
     {
       "label": "Get Creator yearly",
       "href": "/pricing/",
       "primary": false,
-      "action": "checkout",
-      "product": "creator-annual"
+      "action": "none"
     },
     {
       "label": "Get Studio",
       "href": "/pricing/",
       "primary": false,
-      "action": "checkout",
-      "product": "studio"
+      "action": "none"
     },
     {
       "label": "Get Studio yearly",
       "href": "/pricing/",
       "primary": false,
-      "action": "checkout",
-      "product": "studio-annual"
+      "action": "none"
     },
     {
       "label": "Buy 200 minutes",
       "href": "/pricing/",
       "primary": false,
-      "action": "checkout",
-      "product": "pack-200"
+      "action": "none"
     }
   ],
   "sections": [

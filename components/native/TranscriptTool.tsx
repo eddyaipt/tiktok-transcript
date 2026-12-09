@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { OfferCard, PaywallMoments, WaitCompare } from "@/components/Paywall";
+import { PaywallMoments } from "@/components/Paywall";
 import { formatBody, isTikTokUrl, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
 
 type Ui = Record<string, string>;
@@ -137,7 +137,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
 
   return (
     <PaywallMoments>
-    <div className="tool" data-tool="tiktok-transcript" id="tool">
+    <div className="tool" id="tool" data-tool="tiktok-transcript" data-capability="tiktok-transcript">
       <div className="tool-fields">
         <label className="field">
           <span>{ui.urlLabel}</span>
@@ -220,15 +220,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
           >
             <span style={{ width: `${Math.round(progress * 100)}%` }} />
           </div>
-          <WaitCompare
-            offer={{ id: "creator", tierId: "creator", button: ui.seePlans, terms: ui.planTerms, href: "/api/pay/checkout?plan=creator" }}
-            title={ui.waitTitle}
-            freeSeconds={120}
-            paidSeconds={20}
-            freeLabel={ui.freeLane}
-            paidLabel={ui.paidLane}
-            dismissLabel={ui.hideWait}
-          />
+          <p className="wait-note">{ui.waitTitle}</p>
         </div>
       ) : null}
       <p className="status" data-tool-status role="status" aria-live="polite">
@@ -236,13 +228,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       </p>
       {lines.length ? (
         <div className="result" data-tool-output data-state="done" data-tool-result>
-          <OfferCard
-            moment="result"
-            offer={{ id: "creator", tierId: "creator", button: ui.seePlans, terms: ui.planTerms, href: "/api/pay/checkout?plan=creator" }}
-            title={ui.resultTitle}
-            bullets={[ui.bulletCloud, ui.bulletMinutes, ui.bulletKeep]}
-            workaround={ui.freeStill}
-          />
+          
           <ol className="strip">
             {lines.map((ln, i) => (
               <li key={`${ln.start}-${i}`} className={i === active ? "now" : undefined}>
