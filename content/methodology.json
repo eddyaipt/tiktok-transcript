@@ -1,0 +1,87 @@
+{
+  "title": "Tiktok Transcript: How it's made",
+  "description": "See how spoken words become timed caption lines in an srt or txt file, and how to check a line that looks wrong.",
+  "h1": "How it's made",
+  "heroText": "A finished file is timed lines of spoken words you can load as captions, or the same words kept as notes.",
+  "ctas": [
+    {
+      "label": "Get a transcript",
+      "href": "/",
+      "primary": true
+    },
+    {
+      "label": "See what a link must be",
+      "href": "/about/",
+      "primary": false
+    }
+  ],
+  "sections": [
+    {
+      "id": "file-shape",
+      "title": "From speech to a file",
+      "body": "The file follows the speech line by line. It is not a rewritten brief.",
+      "steps": [
+        {
+          "title": "The line",
+          "body": "Each line is one stretch of what was said, kept in order."
+        },
+        {
+          "title": "The time",
+          "body": "Each line has a start and an end, such as 00:02 to 00:05, before the next line."
+        },
+        {
+          "title": "srt or txt",
+          "body": "An srt file is those timed lines for an editor to import. A txt file keeps the words and drops the times."
+        }
+      ]
+    },
+    {
+      "id": "check-a-line",
+      "title": "Check a line",
+      "body": "A name, a brand, or a fast aside is where a line most often looks wrong. The time on that line is where to listen again.",
+      "items": [
+        {
+          "title": "Compare it",
+          "body": "Play that range in the clip and write down the words you expected."
+        },
+        {
+          "title": "Ask for a look",
+          "body": "Send the link and both wordings through the [contact form](/contact/)."
+        },
+        {
+          "title": "Separate from billing",
+          "body": "A misheard line is not a charge error. Prices and allowances are on [pricing](/pricing/)."
+        }
+      ]
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://site.example/methodology/",
+        "url": "https://site.example/methodology/",
+        "name": "Tiktok Transcript: How it's made",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "Tiktok Transcript",
+          "url": "https://site.example/"
+        }
+      },
+      {
+        "@type": "Article",
+        "headline": "How it's made",
+        "author": {
+          "@type": "Organization",
+          "name": "Tiktok Transcript"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Tiktok Transcript"
+        },
+        "mainEntityOfPage": "https://site.example/methodology/"
+      }
+    ]
+  }
+}

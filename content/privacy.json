@@ -1,0 +1,83 @@
+{
+  "title": "Tiktok Transcript: Privacy",
+  "description": "What Tiktok Transcript collects on a free device transcript and a paid cloud transcript, plus how to ask for a copy or deletion.",
+  "h1": "Privacy",
+  "heroText": "This page is what Tiktok Transcript collects, what it does not sell, and how you ask for a copy or a deletion.",
+  "ctas": [
+    {
+      "label": "Get a transcript",
+      "href": "/",
+      "primary": true
+    }
+  ],
+  "sections": [
+    {
+      "id": "what-is-collected",
+      "title": "What is collected",
+      "body": "The free result is made on your device and that file is never uploaded. A cloud audio minute sends your input to this site's server to make that transcript.",
+      "items": [
+        {
+          "title": "The form",
+          "body": "Messages you write are kept by this site so the owner can answer them."
+        },
+        {
+          "title": "Payment",
+          "body": "Stripe processes a plan purchase. This site does not store your card number."
+        },
+        {
+          "title": "No sale",
+          "body": "Personal information is not sold."
+        }
+      ]
+    },
+    {
+      "id": "your-requests",
+      "title": "Ask for a copy or deletion",
+      "body": "California law gives residents a right to know, delete, and correct personal information a business holds, and to opt out of a sale, as the [California Attorney General](https://oag.ca.gov/privacy/ccpa) describes. Send that request through the [contact form](/contact/).",
+      "items": [
+        {
+          "title": "TikTok stays TikTok",
+          "body": "A request here does not remove a post from TikTok. That platform's rules are in [TikTok's terms](https://www.tiktok.com/legal/page/us/terms-of-service/en)."
+        },
+        {
+          "title": "Account rules",
+          "body": "The wider rules for using the site are in the [terms](/terms/)."
+        }
+      ]
+    },
+    {
+      "id": "your-files",
+      "title": "Your Files",
+      "body": "Files processed in the cloud are uploaded to the operator's own storage. The switch beside the upload control is on by default: while it is on, a file is kept for at most 7 days, used only to test and improve this tool's quality, shared with no one else, and then deleted automatically with the deletion checked; with it off, the file is deleted as soon as the job finishes. Processing that runs on your device uploads no file. The site records only an anonymous summary of each job (such as its length, format and whether it succeeded), never a file's content or name."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://site.example/privacy/",
+        "url": "https://site.example/privacy/",
+        "name": "Tiktok Transcript: Privacy",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "Tiktok Transcript",
+          "url": "https://site.example/"
+        }
+      },
+      {
+        "@type": "Article",
+        "headline": "Privacy",
+        "author": {
+          "@type": "Organization",
+          "name": "Tiktok Transcript"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Tiktok Transcript"
+        },
+        "mainEntityOfPage": "https://site.example/privacy/"
+      }
+    ]
+  }
+}

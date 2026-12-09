@@ -1,0 +1,194 @@
+{
+  "title": "Tiktok Transcript pricing: plans for longer clips",
+  "description": "Monthly and yearly plans for a faster cloud transcript, plus a one-time minute pack. Free use stays on your device, with no sign-up.",
+  "h1": "Tiktok Transcript pricing",
+  "heroText": "Plans are for creators who paste public TikTok links often and want the faster cloud transcript instead of waiting. Prices and minutes sit on the cards below.",
+  "ctas": [
+    {
+      "label": "Start free on this device",
+      "href": "/",
+      "primary": false
+    },
+    {
+      "label": "Get Creator",
+      "href": "/pricing/",
+      "primary": true,
+      "action": "checkout",
+      "product": "creator"
+    },
+    {
+      "label": "Get Creator yearly",
+      "href": "/pricing/",
+      "primary": false,
+      "action": "checkout",
+      "product": "creator-annual"
+    },
+    {
+      "label": "Get Studio",
+      "href": "/pricing/",
+      "primary": false,
+      "action": "checkout",
+      "product": "studio"
+    },
+    {
+      "label": "Get Studio yearly",
+      "href": "/pricing/",
+      "primary": false,
+      "action": "checkout",
+      "product": "studio-annual"
+    },
+    {
+      "label": "Buy 200 minutes",
+      "href": "/pricing/",
+      "primary": false,
+      "action": "checkout",
+      "product": "pack-200"
+    }
+  ],
+  "sections": [
+    {
+      "id": "plans",
+      "title": "Plans",
+      "body": "Pick a monthly plan, its yearly twin, or a one-time pack. The toggle opens on monthly. A yearly card shows the monthly equivalent, billed once a year.",
+      "items": [
+        {
+          "title": "Free",
+          "body": "For a first public video. $0. No sign-up and no count."
+        },
+        {
+          "title": "Creator",
+          "body": "Recommended. For a regular poster who wants the result without waiting on their device. $9 a month, 600 cloud audio minutes a month. A stronger cloud model."
+        },
+        {
+          "title": "Creator yearly",
+          "body": "The same Creator plan, billed once a year. $7.50 a month, save 17%, billed $90 a year."
+        },
+        {
+          "title": "Studio",
+          "body": "For someone posting several times a week who runs out of Creator. $15 a month, 1200 cloud audio minutes a month."
+        },
+        {
+          "title": "Studio yearly",
+          "body": "The same Studio plan, billed once a year. $12.50 a month, save 17%, billed $150 a year."
+        },
+        {
+          "title": "200 minutes",
+          "body": "For one project, not a subscription. $19 once, 200 cloud audio minutes that never expire."
+        }
+      ]
+    },
+    {
+      "id": "comparison",
+      "title": "What changes between plans",
+      "body": "Where the work runs, with one public video at a time. Prices and minutes stay on the cards.",
+      "table": {
+        "caption": "What changes between the plans",
+        "columns": [
+          "Difference",
+          "Free",
+          "Creator",
+          "Studio",
+          "200 minutes"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "Where the work runs",
+              "On your device; that file is never uploaded",
+              "Each minute sends the input to the site's server",
+              "Each minute sends the input to the site's server",
+              "Each minute sends the input to the site's server"
+            ],
+            "recordKey": "where-it-runs"
+          },
+          {
+            "cells": [
+              "Links at once",
+              "One public video at a time",
+              "One public video at a time",
+              "Up to 20 public videos at a time",
+              "One public video at a time"
+            ],
+            "recordKey": "links-at-once"
+          }
+        ]
+      }
+    },
+    {
+      "id": "faq",
+      "title": "Billing questions",
+      "body": "Checkout is secure. Cancel anytime."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What happens if a paid transcript fails?",
+      "answer": "A failed paid job is not charged. Minutes are counted only when the job returns a transcript. If a charge still appears, write through the form on the [contact page](/contact/) and include the link, the time, and the result you expected."
+    },
+    {
+      "question": "What happens to my minutes if I cancel?",
+      "answer": "You keep the remaining cloud audio minutes until the end of the period you already paid. What a cancelled plan can return is on the [refund page](/refund/)."
+    },
+    {
+      "question": "How do I ask for a refund?",
+      "answer": "Write through the form on the [contact page](/contact/). Include the email on the purchase, the plan name, the date, and what went wrong. What that request can return is on the [refund page](/refund/)."
+    },
+    {
+      "question": "Does the free path ask for a card?",
+      "answer": "No. Free use has no checkout and no card. A card is asked only when you buy a plan or the minute pack."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "name": "Tiktok Transcript pricing",
+        "url": "https://site.example/pricing/",
+        "description": "Monthly and yearly plans for a faster cloud transcript, plus a one-time minute pack. Free use stays on your device, with no sign-up.",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "Tiktok Transcript",
+          "url": "https://site.example/"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What happens if a paid transcript fails?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "A failed paid job is not charged. Minutes are counted only when the job returns a transcript."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What happens to my minutes if I cancel?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "You keep the remaining cloud audio minutes until the end of the period you already paid."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I ask for a refund?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Write through the form on the contact page. Include the email on the purchase, the plan name, the date, and what went wrong."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does the free path ask for a card?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Free use has no checkout and no card. A card is asked only when you buy a plan or the minute pack."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

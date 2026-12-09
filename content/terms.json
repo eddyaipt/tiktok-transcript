@@ -1,0 +1,94 @@
+{
+  "title": "Tiktok Transcript: Terms",
+  "description": "The agreement for Tiktok Transcript: links you may submit, what a transcript is not, and where plan prices and cancellation live.",
+  "h1": "Terms",
+  "heroText": "These terms are the agreement between you and the owner of Tiktok Transcript. Using the site means you accept them.",
+  "ctas": [
+    {
+      "label": "Get a transcript",
+      "href": "/",
+      "primary": true
+    }
+  ],
+  "sections": [
+    {
+      "id": "allowed-use",
+      "title": "What you may do",
+      "body": "Paste a public link you have the right to transcribe, and use the words the tool returns in your own work.",
+      "items": [
+        {
+          "title": "Your responsibility",
+          "body": "You confirm you have the right to use the speech you submit."
+        },
+        {
+          "title": "Independence",
+          "body": "Tiktok Transcript is an independent site run by its owner, not affiliated with TikTok or ByteDance."
+        },
+        {
+          "title": "Not the platform",
+          "body": "Do not present this site, or a file from it, as TikTok's own product."
+        },
+        {
+          "title": "TikTok's own rules",
+          "body": "Your use of TikTok is governed by [TikTok's terms](https://www.tiktok.com/legal/page/us/terms-of-service/en) (last updated July 15, 2026), not by this page."
+        }
+      ]
+    },
+    {
+      "id": "paid-use",
+      "title": "Paid plans",
+      "body": "Cloud audio minutes are sold only on a plan. Prices, periods, and the one-time pack are on [pricing](/pricing/).",
+      "items": [
+        {
+          "title": "Sign-in",
+          "body": "Buying a plan includes a sign-in for that plan."
+        },
+        {
+          "title": "What a transcript is not",
+          "body": "It is not a certified record, a sworn transcript, or legal advice."
+        },
+        {
+          "title": "Age",
+          "body": "You must be old enough, where you live, to agree to a contract."
+        },
+        {
+          "title": "Cancel and refund",
+          "body": "How to cancel, and when a charge comes back, is on [refunds](/refund/)."
+        },
+        {
+          "title": "Information",
+          "body": "How information is handled is in the [privacy policy](/privacy/)."
+        }
+      ]
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://site.example/terms/",
+        "url": "https://site.example/terms/",
+        "name": "Tiktok Transcript: Terms",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "Tiktok Transcript",
+          "url": "https://site.example/"
+        }
+      },
+      {
+        "@type": "Article",
+        "headline": "Terms",
+        "author": {
+          "@type": "Organization",
+          "name": "Tiktok Transcript"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Tiktok Transcript"
+        },
+        "mainEntityOfPage": "https://site.example/terms/"
+      }
+    ]
+  }
+}
