@@ -48,7 +48,7 @@ export function PricingPage({ content, route, config }: NativeRouteProps) {
                 {plan.price} <span>{plan.unit}</span>
               </p>
               <p>{plan.note}</p>
-              <p className="soon">Checkout opens when sales start. Use the free path on this device.</p>
+              <p className="soon">Checkout opens when sales start.</p>
             </article>
           ))}
           <article className="plan" data-shipsite-plan="pack-200">

@@ -10,9 +10,9 @@ function pathOf(href: string) {
   return href.endsWith("/") ? href : `${href}/`;
 }
 
-export function SiteHeader({ config }: ChromeProps) {
+export function SiteHeader({ config, currentPath }: ChromeProps) {
   const [open, setOpen] = useState(false);
-  const pathname = usePathname() || "/";
+  const pathname = currentPath || usePathname() || "/";
   const here = pathname.endsWith("/") ? pathname : `${pathname}/`;
   const nav = config.nav ?? [];
   return (

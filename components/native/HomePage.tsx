@@ -35,12 +35,10 @@ export function HomePage({ config }: { config: SiteConfig }) {
       </a>
       <SiteHeader config={config} currentPath="/" />
       <main id="main">
-        <section className="hero" id="tool">
-          <div className="wrap hero-grid">
-            <div>
-              <h1>{home.h1}</h1>
-              <p className="lede">{home.heroText}</p>
-            </div>
+        <section className="hero">
+          <div className="wrap">
+            <h1>{home.h1}</h1>
+            <p className="lede">{home.heroText}</p>
             <TranscriptTool ui={t} />
           </div>
         </section>

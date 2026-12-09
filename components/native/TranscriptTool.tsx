@@ -137,7 +137,14 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
 
   return (
     <PaywallMoments>
-    <div className="tool" id="tool" data-tool="tiktok-transcript" data-capability="tiktok-transcript">
+    <div
+      className="tool"
+      id="tool"
+      data-state={phase === "working" ? "working" : lines.length ? "success" : phase === "error" ? "error" : "idle"}
+      data-tool="tiktok-transcript"
+      data-capability="tiktok-transcript"
+      data-operation="tool-spec"
+    >
       <div className="tool-fields">
         <label className="field">
           <span>{ui.urlLabel}</span>
@@ -194,7 +201,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       <button
         type="button"
         className="primary"
-        data-tool-primary
+        data-tool-primary data-jtbd-action
         aria-disabled={ready ? undefined : true}
         aria-busy={phase === "working" ? true : undefined}
         onClick={() => {
