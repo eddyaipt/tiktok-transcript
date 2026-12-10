@@ -241,15 +241,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     if (!clip) {
       if (!typed || !isTikTokUrl(typed)) {
         setPhase("error");
-        setLines([]);
         setStatus(ui.toolNeedLink);
-        const slot = document.querySelector("[data-tool-output]");
-        if (slot) {
-          slot.removeAttribute("hidden");
-          slot.textContent = ui.toolNeedLink;
-          slot.setAttribute("data-state", "error");
-          slot.setAttribute("role", "alert");
-        }
         mirrorState("error");
         return;
       }
