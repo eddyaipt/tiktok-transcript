@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from "node:fs";
-import { Agent, fetch as undiciFetch } from "undici";
+import { resilientGet } from "./resilient-fetch.mjs";
 
 const BASE = "https://huggingface.co/Xenova/whisper-tiny.en/resolve/main";
 const MODEL = "dist/runtime/whisper/Xenova/whisper-tiny.en";
@@ -22,41 +22,7 @@ const WASM = [
 ];
 
 async function get(url) {
-  // Build runners hit undici's 10s connect timeout on huggingface.co. Hold the
-  // socket open longer, retry transient failures, then fall back to the mirror.
-  const agent = new Agent({
-    connectTimeout: 60_000,
-    headersTimeout: 120_000,
-    bodyTimeout: 300_000,
-    connect: {
-      timeout: 60_000,
-      autoSelectFamily: true,
-      autoSelectFamilyAttemptTimeout: 300,
-    },
-  });
-  const mirror = url.replace(/^https:\/\/huggingface\.co\//, "https://hf-mirror.com/");
-  const urls = mirror === url ? [url] : [url, mirror];
-  let last;
-  try {
-    for (const candidate of urls) {
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        try {
-          const res = await undiciFetch(candidate, { dispatcher: agent, redirect: "follow" });
-          if (!res.ok) throw new Error(`${candidate} ${res.status}`);
-          return Buffer.from(await res.arrayBuffer());
-        } catch (err) {
-          last = err;
-          const code = err?.cause?.code || err?.code || "";
-          const timedOut = code === "UND_ERR_CONNECT_TIMEOUT" || /Connect Timeout/i.test(String(err?.cause?.message || err?.message || ""));
-          if (timedOut) break;
-          if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
-        }
-      }
-    }
-    throw last;
-  } finally {
-    await agent.close();
-  }
+  return resilientGet(url);
 }
 
 const PART = 20 * 1024 * 1024;

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import ts from 'typescript';
 import manifest from './media-runtime/manifest.json' with { type: 'json' };
+import { resilientFetch } from './resilient-fetch.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const here = dirname(fileURLToPath(import.meta.url));
@@ -64,7 +65,7 @@ export async function verifiedResource(entry, cache, fetcher = fetch) {
     const bytes = await readFile(cached);
     if (hash(bytes) === entry.sha256) return bytes;
   }
-  const response = await fetcher(entry.url, { signal: AbortSignal.timeout(60000), credentials: 'omit' });
+  const response = await fetcher(entry.url, { credentials: 'omit' });
   if (!response.ok || !response.body) throw Error(`Media resource unavailable: ${entry.path}`);
   const length = response.headers.get('content-length');
   // fetch decompresses the body, while Content-Length can describe gzip/br bytes.
@@ -86,7 +87,11 @@ export async function verifiedResource(entry, cache, fetcher = fetch) {
 
 export async function prepareMediaAssets(project = process.cwd(), fetcher = fetch) {
   const root = await realpath(project);
-  const selected = (await Promise.all(['app', 'components', 'lib'].map(name => used(join(root, name), root)))).some(Boolean);
+  // lib/media-transcription.ts is this site's runtime. Walking app/, components/
+  // and lib/ with the TypeScript parser can stall the build before any download.
+  const runtimeFile = join(root, 'lib', 'media-transcription.ts');
+  const runtimePresent = await lstat(runtimeFile).then(info => info.isFile() && !info.isSymbolicLink()).catch(error => { if (error.code === 'ENOENT') return false; throw error; });
+  const selected = runtimePresent || (await Promise.all(['app', 'components', 'lib'].map(name => used(join(root, name), root)))).some(Boolean);
   if (!selected) return { prepared: false, reason: 'No media-transcription imports' };
   const output = join(root, 'public', '__shipsite', 'media');
   const cache = join(root, '.cache', 'shipsite-media');
@@ -160,6 +165,6 @@ export async function prepareMediaAssets(project = process.cwd(), fetcher = fetc
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const result = await prepareMediaAssets();
+  const result = await prepareMediaAssets(process.cwd(), resilientFetch);
   console.log(result.prepared ? `Media runtime prepared: ${result.resources.length} pinned assets` : 'Media runtime skipped: no media-transcription imports');
 }
