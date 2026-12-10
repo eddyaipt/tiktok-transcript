@@ -844,6 +844,8 @@
   },
   "analyticsTags": {
     "ga4": "G-HCP6JVX97F",
+    "clarity": "zqmpe4yj8i",
+    "gtm": "GTM-K23CWM9D",
     "plausible": {
       "src": "https://plausible.shipsolo.io/js/script.js",
       "domain": "tiktoktranscript.net"
