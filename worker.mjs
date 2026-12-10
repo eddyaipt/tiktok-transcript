@@ -506,9 +506,10 @@ async function handleSiteEvent(request, env) {
   if (!env.DB) return json({ error: "store_unavailable" }, 503);
   const pagePath = typeof body.path === "string" && body.path.startsWith("/") ? body.path.slice(0, 512) : "/";
   const props = body.props && typeof body.props === "object" && !Array.isArray(body.props) ? body.props : {};
-  // Aggregate mode stores no visitor id. A sid is kept only when the config
-  // names measurement mode full; this site does not, so a posted sid is dropped.
-  const sid = null;
+  // The page sends the visit id as sid (16 hex). Keep that, or the QA visit
+  // header when the page did not send one. Anything else is not a visit id.
+  const postedSid = typeof body.sid === "string" ? body.sid.trim() : "";
+  const sid = /^[0-9a-f]{16}$/i.test(postedSid) ? postedSid : (/^[0-9a-f]{16}$/i.test(visit) ? visit : null);
   const id = eventId();
   const occurredAt = new Date().toISOString();
   const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();

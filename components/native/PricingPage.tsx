@@ -103,7 +103,13 @@ export function PricingPage({ route, config }: NativeRouteProps) {
                   {comparison.table.rows.map((row) => (
                     <tr key={row.cells[0]}>
                       {row.cells.map((cell, i) =>
-                        i === 0 ? <th key={cell} scope="row">{cell}</th> : <td key={`${row.cells[0]}-${i}`}>{cell}</td>
+                        i === 0 ? (
+                          <th key={cell} scope="row">{cell}</th>
+                        ) : (
+                          <td key={`${row.cells[0]}-${i}`} data-label={comparison.table?.columns[i]}>
+                            {cell}
+                          </td>
+                        )
                       )}
                     </tr>
                   ))}

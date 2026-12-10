@@ -46,6 +46,9 @@ export function HomePage({ config }: { config: SiteConfig }) {
           <div className="wrap">
             <h1>{home.h1}</h1>
             <p className="lede">{home.heroText}</p>
+            <p className="updated">
+              <time dateTime={home.dateModified}>Last updated December 9, 2026</time>
+            </p>
             <TranscriptTool ui={t} />
           </div>
         </section>

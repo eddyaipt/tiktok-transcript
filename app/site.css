@@ -79,6 +79,7 @@ img { max-width: 100%; }
 .page-lead { padding: 1.5rem 0 0.5rem; }
 .page-lead h1 { font-size: var(--type-display); margin: 0 0 0.6rem; line-height: 1.12; }
 .page-lead p { max-width: var(--measure); color: var(--text-muted); margin: 0 0 1rem; }
+.updated { color: var(--text-muted); font-size: 0.9rem; margin: 0 0 1rem; }
 .section { padding: var(--space-section) 0 0; }
 .section h2 { font-size: 1.7rem; margin: 0 0 0.6rem; }
 .section p, .section li { max-width: var(--measure); }
@@ -173,6 +174,10 @@ img { max-width: 100%; }
 table { width: 100%; border-collapse: collapse; min-width: 36rem; }
 caption { text-align: left; font-weight: 650; margin-bottom: 0.5rem; }
 th, td { text-align: left; padding: 0.7rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+	/* "200 minutes" is a column heading. At 390px it was wrapping in a 132px
+	   cell. Keep every column name on one line and scroll the table. */
+	thead th { white-space: nowrap; min-width: max-content; }
+	th:first-child, td:first-child { min-width: 11rem; }
 thead th { color: var(--accent); }
 .bill-toggle button:disabled { opacity: 0.72; cursor: default; }
 .contact-form { display: grid; gap: 0.8rem; max-width: 40rem; padding-bottom: 1rem; }

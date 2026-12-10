@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { SiteEvents } from "@/components/SiteEvents";
 import {
   installAnalyticsTags,
   recordCheckout,
@@ -48,5 +49,5 @@ export function EventReporter() {
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
   }, []);
-  return null;
+  return <SiteEvents />;
 }

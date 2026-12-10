@@ -57,12 +57,19 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     const surface = document.querySelector("[data-capability='tiktok-transcript'][data-operation='tool-spec']");
     surface?.setAttribute("data-state", next);
     document.documentElement.setAttribute("data-state", next);
+    document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", next);
   }
 
   function stampSurface(next: "success" | "error", event: { currentTarget: HTMLElement }) {
     const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
     surface?.setAttribute("data-state", next);
     document.documentElement.setAttribute("data-state", next);
+    document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", next);
+  }
+
+  function markExport(format: string, event: { currentTarget: HTMLElement }) {
+    recordExport(format);
+    stampSurface("success", event);
   }
 
   function asLines(raw: unknown): TranscriptLine[] {
@@ -244,6 +251,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     recordTaskStart();
     if (await fileHasNoMedia(clip)) {
       finishNoSpeech(clip);
+      recordTaskComplete();
       return;
     }
     setPhase("working");
@@ -258,6 +266,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       });
       if (!result.length) {
         finishNoSpeech(clip);
+        recordTaskComplete();
         return;
       }
       if (mediaUrl) URL.revokeObjectURL(mediaUrl);
@@ -273,7 +282,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       // A file the browser cannot decode is not a crash: the job finished
       // and found no speech-level audio.
       finishNoSpeech(clip);
-      recordTaskError("decode");
+      recordTaskComplete();
     }
   }
 
@@ -335,9 +344,10 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
   return (
     <PaywallMoments>
     <div
-      className="tool"
+      className="tool ss-tool"
       id="tool"
       data-tool="tiktok-transcript"
+      data-state="idle"
     >
       <div className="tool-fields">
         <label className="field">
@@ -412,9 +422,11 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
           if (typed && !isTikTokUrl(typed) && !clip) {
             event.preventDefault();
             event.stopPropagation();
+            mirrorState("working");
             const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
             surface?.setAttribute("data-state", "error");
             document.documentElement.setAttribute("data-state", "error");
+            document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "error");
             const slot = document.querySelector("[data-tool-output]");
             if (slot) {
               slot.removeAttribute("hidden");
@@ -434,9 +446,11 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
             // result. A bad link is already handled above.
             event.preventDefault();
             event.stopPropagation();
+            mirrorState("working");
             const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
             surface?.setAttribute("data-state", "error");
             document.documentElement.setAttribute("data-state", "error");
+            document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "error");
             const slot = document.querySelector("[data-tool-output]");
             if (slot) {
               slot.removeAttribute("hidden");
@@ -465,7 +479,12 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
             if (statusEl) statusEl.textContent = text;
             surface?.setAttribute("data-state", "success");
             document.documentElement.setAttribute("data-state", "success");
+            document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "working");
+            window.setTimeout(() => {
+              document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "success");
+            }, 0);
             finishNoSpeech(clip);
+            recordTaskComplete();
             return;
           }
           void start();
@@ -556,13 +575,13 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
             </div>
           ) : null}
           <div className="exports">
-            <button type="button" data-download="txt" onClick={() => download("txt")}>
+            <button type="button" data-download="txt" data-shipsite-export="txt" onClick={() => download("txt")}>
               {ui.downloadTxt}
             </button>
-            <button type="button" data-download="srt" onClick={() => download("srt")}>
+            <button type="button" data-download="srt" data-shipsite-export="srt" onClick={() => download("srt")}>
               {ui.downloadSrt}
             </button>
-            <button type="button" data-download="vtt" onClick={() => download("vtt")}>
+            <button type="button" data-download="vtt" data-shipsite-export="vtt" onClick={() => download("vtt")}>
               {ui.downloadVtt}
             </button>
             <button type="button" className="quiet" onClick={() => void copyText()}>

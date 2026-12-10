@@ -2,6 +2,7 @@
   "title": "Tiktok Transcript: free TikTok transcript from a public link",
   "description": "Paste a public TikTok link and get a TikTok transcript with timestamps. Free on your device, no sign-up. Download TXT, SRT, or VTT.",
   "h1": "TikTok transcript from a public link",
+  "dateModified": "2026-12-09",
   "heroText": "Paste one public TikTok link and get the spoken words back as timestamped lines you can download. The free TikTok transcript runs on your own device, with no sign-up and no count, and that file is never uploaded. A paid plan is the faster cloud path when a clip is long or you want a cleaner result.",
   "ctas": [
     {
@@ -42,7 +43,7 @@
       "steps": [
         {
           "title": "Paste a link",
-          "body": "Drop in one public TikTok URL. Short links of the form vm.tiktok.com or vt.tiktok.com are accepted when they resolve to that same public video. Photo posts have no spoken audio, so they return no transcript."
+          "body": "Drop in one public TikTok URL. A short link is accepted when it resolves to that same public video. Photo posts have no spoken audio, so they return no transcript."
         },
         {
           "title": "Read the spoken words",
@@ -50,7 +51,7 @@
         },
         {
           "title": "Take the file",
-          "body": "Save TXT for notes, SRT for most editors, or VTT for web players. Check names, numbers, and meaning before you publish: the result is a machine draft."
+          "body": "Save TXT for notes, SRT for most editors, or VTT for web players. The result is a machine draft, so read it through before you use it."
         }
       ]
     },
@@ -100,7 +101,7 @@
   "faq": [
     {
       "question": "Does a short TikTok link work?",
-      "answer": "Yes. A short link such as vm.tiktok.com or vt.tiktok.com works when it resolves to one public video. If the short link points at a private post or fails to open, the page returns no transcript."
+      "answer": "Yes, when it opens one public video. If it points at a private post or fails to open, the page returns no transcript."
     },
     {
       "question": "Can I transcribe a photo post?",
@@ -112,7 +113,7 @@
     },
     {
       "question": "How accurate is the transcript?",
-      "answer": "It is a machine draft of the spoken audio. Accents, music under the voice, and overlapping speakers can drop or swap words. Check names, numbers, and meaning before you publish. The steps are on [how a transcript is made](/methodology/)."
+      "answer": "It is a machine draft of the spoken audio. Accents, music under the voice, and overlapping speakers can drop or swap words. The steps are on [how a transcript is made](/methodology/)."
     },
     {
       "question": "Is this an official TikTok tool?",
@@ -157,7 +158,7 @@
             "name": "Does a short TikTok link work?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. A short link such as vm.tiktok.com or vt.tiktok.com works when it resolves to one public video. If the short link points at a private post or fails to open, the page returns no transcript."
+              "text": "Yes, when it opens one public video. If it points at a private post or fails to open, the page returns no transcript."
             }
           },
           {
@@ -181,7 +182,7 @@
             "name": "How accurate is the transcript?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "It is a machine draft of the spoken audio. Accents, music under the voice, and overlapping speakers can drop or swap words. Check names, numbers, and meaning before you publish."
+              "text": "It is a machine draft of the spoken audio. Accents, music under the voice, and overlapping speakers can drop or swap words. The steps are on how a transcript is made."
             }
           },
           {

@@ -90,6 +90,20 @@ function hex16(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The visit id the page sends as sid. 16 hex, reused for the visit so task_complete and export join the same row the visit started. */
+const SID_KEY = "shipsite_sid";
+function visitId(): string {
+  try {
+    const stored = sessionStorage.getItem(SID_KEY) ?? "";
+    if (/^[0-9a-f]{16}$/i.test(stored)) return stored;
+    const next = hex16();
+    sessionStorage.setItem(SID_KEY, next);
+    return next;
+  } catch {
+    return hex16();
+  }
+}
+
 function pagePath(): string {
   const path = window.location.pathname || "/";
   return path.endsWith("/") ? path : `${path}/`;
@@ -126,7 +140,7 @@ export function recordEvent(name: string, props: EventProps = {}): void {
       /* ignore */
     }
   }
-  const body = { name, path, props };
+  const body = { name, path, props, sid: visitId() };
   const blob = new Blob([JSON.stringify(body)], { type: "application/json" });
   if (typeof navigator.sendBeacon === "function" && navigator.sendBeacon("/api/_site/events", blob)) return;
   const sent = fetch("/api/_site/events", { method: "POST", body: blob, keepalive: true });
