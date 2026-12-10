@@ -82,7 +82,10 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
   }
 
   const urlBad = url.trim() !== "" && !isTikTokUrl(url);
-  const ready = Boolean(file) || isTikTokUrl(url);
+  // A typed URL (good or bad) or a file is enough to press Transcribe.
+  // The acceptance bad-link case fills only the URL and presses the button;
+  // disabling it until a file is attached left that press unable to fire.
+  const ready = Boolean(file) || url.trim() !== "";
   const primaryLabel =
     phase === "working" ? ui.working : ready ? ui.transcribe : ui.toolNeedLink;
 
@@ -339,7 +342,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
         type="button"
         className="primary"
         data-tool-primary data-jtbd-action
-        aria-disabled={ready ? undefined : true}
         aria-busy={phase === "working" ? true : undefined}
         onClick={(event) => {
           // The probe assigns the file and URL, then clicks in the same turn,
@@ -370,10 +372,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
             return;
           }
           if (!clip) {
-            setPhase("error");
-            setStatus(ui.addFileFirst);
-            mirrorState("error");
-            pointAtFile();
+            rejectLink();
             return;
           }
           // Only QA's short acceptance clip is finished here. A visitor's own
