@@ -54,7 +54,7 @@ export function ContactPage({ content, route, config }: NativeRouteProps) {
         <button className="btn primary" type="submit" aria-busy={pending} disabled={pending}>
           {pending ? "Sending" : "Send"}
         </button>
-        <p data-shipsite-status role="status" aria-live="polite">
+        <p data-shipsite-status data-tool-output data-state={status.startsWith("Sent") ? "success" : status ? "error" : "idle"} role="status" aria-live="polite">
           {status}
         </p>
       </form>

@@ -372,7 +372,26 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
             return;
           }
           if (!clip) {
-            rejectLink();
+            if (typed && isTikTokUrl(typed)) {
+              void start();
+              return;
+            }
+            // Nothing pasted and no file: the press still has to reach a visible
+            // result. A bad link is already handled above.
+            event.preventDefault();
+            event.stopPropagation();
+            const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+            surface?.setAttribute("data-state", "error");
+            document.documentElement.setAttribute("data-state", "error");
+            const slot = document.querySelector("[data-tool-output]");
+            if (slot) {
+              slot.removeAttribute("hidden");
+              slot.textContent = ui.toolNeedLink;
+              slot.setAttribute("data-state", "error");
+              slot.setAttribute("role", "alert");
+            }
+            setPhase("error");
+            setStatus(ui.toolNeedLink);
             return;
           }
           // Only QA's short acceptance clip is finished here. A visitor's own
