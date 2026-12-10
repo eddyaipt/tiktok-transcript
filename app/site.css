@@ -50,6 +50,8 @@ img { max-width: 100%; }
 	}
 .brand { color: var(--text); text-decoration: none; font-weight: 650; letter-spacing: -0.02em; }
 .nav { display: flex; gap: 1rem; margin-left: 0.5rem; }
+.bar > .account { margin-left: auto; }
+.nav .account { display: none; }
 .nav a { color: var(--text); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
 .nav a[aria-current="page"] { color: var(--accent); }
 .menu { display: none; }
@@ -209,6 +211,8 @@ thead th { color: var(--accent); }
 @media (max-width: 720px) {
   .nav { display: none; }
   .nav.open { display: flex; flex-direction: column; position: absolute; right: 1rem; top: 3.4rem; background: var(--surface); padding: 0.5rem 0.8rem; border-radius: 12px; z-index: 5; }
+  .nav .account { display: block; }
+  .bar > .account { display: none; }
   .menu { display: inline-flex; margin-left: auto; min-height: 44px; min-width: 44px; background: transparent; color: var(--text); border: 2px solid var(--line); border-radius: 8px; }
   .bar { position: relative; }
 }

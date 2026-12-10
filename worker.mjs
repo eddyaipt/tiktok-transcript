@@ -111,6 +111,7 @@ export function cacheControlFor(pathname, status) {
 }
 
 import { authLogout, authMe, finishGoogle, startGoogle } from "./backend/google-auth.mjs";
+import { handleCheckout, handlePortal, handleWebhook, payStatus } from "./backend/waffo-pay.mjs";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -298,13 +299,10 @@ async function api(request, env, url) {
       ],
     });
   }
-  if (path === "/api/pay/status") {
-    const key = env.PAYMENT_SECRET_KEY || env.STRIPE_SECRET_KEY || "";
-    return json({ keysBound: Boolean(key), mode: String(key).startsWith("sk_live_") || String(key).startsWith("rk_live_") ? "live" : "test", project: env.SHIPSITE_PROJECT_ID ?? null, products: [] });
-  }
-  if (path === "/api/pay/checkout") {
-    return new Response("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Plans are not on sale</title></head><body><main><h1>Plans are not on sale yet</h1><p>The free transcript on your device is available now. Paid plans open when checkout is connected.</p><p><a href=\"/\">Back to the transcript tool</a></p></main></body></html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
-  }
+  if (path === "/api/pay/status") return json(await payStatus(env));
+  if (path === "/api/pay/checkout") return handleCheckout(request, env, url);
+  if (path === "/api/pay/webhook") return handleWebhook(request, env);
+  if (path === "/api/pay/portal") return handlePortal(request, env, url);
   if (path === "/api/transcript/cloud" && request.method === "POST") {
     return handleCloud(request, env);
   }
