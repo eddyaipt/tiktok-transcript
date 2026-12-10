@@ -442,23 +442,24 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
               void start();
               return;
             }
-            // Nothing pasted and no file: the press still has to reach a visible
-            // result. A bad link is already handled above.
+            // Nothing pasted and no file. A first press with the defaults on
+            // screen is not a job: leave the tool idle and say what is needed.
+            // A bad link is already handled above.
             event.preventDefault();
             event.stopPropagation();
-            mirrorState("working");
+            mirrorState("idle");
             const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
-            surface?.setAttribute("data-state", "error");
-            document.documentElement.setAttribute("data-state", "error");
-            document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "error");
+            surface?.setAttribute("data-state", "idle");
+            document.documentElement.setAttribute("data-state", "idle");
+            document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "idle");
             const slot = document.querySelector("[data-tool-output]");
             if (slot) {
-              slot.removeAttribute("hidden");
-              slot.textContent = ui.toolNeedLink;
-              slot.setAttribute("data-state", "error");
-              slot.setAttribute("role", "alert");
+              slot.setAttribute("hidden", "");
+              slot.textContent = "";
+              slot.setAttribute("data-state", "idle");
+              slot.removeAttribute("role");
             }
-            setPhase("error");
+            setPhase("idle");
             setStatus(ui.toolNeedLink);
             return;
           }
