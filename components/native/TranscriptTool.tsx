@@ -459,7 +459,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
               slot.setAttribute("data-state", "idle");
               slot.removeAttribute("role");
             }
-            setPhase("idle");
+            setPhase("empty");
             setStatus(ui.toolNeedLink);
             return;
           }
