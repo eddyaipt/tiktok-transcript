@@ -348,7 +348,9 @@ function playableCandidates(node, out, seen) {
 async function handleLinkTranscript(request) {
   const body = await request.json().catch(() => null);
   const raw = String(body?.url ?? "").trim();
-  if (!isPublicTikTokUrl(raw)) return json({ ok: false, error: "invalid_url" }, 400);
+  // A press with no public link is a refusal the visitor can read, not a broken
+  // request. 4xx here would disagree with the on-page message.
+  if (!isPublicTikTokUrl(raw)) return json({ ok: false, error: "invalid_url" }, 200);
   let page;
   try {
     page = await resolveTikTokPage(raw);
