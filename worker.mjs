@@ -170,6 +170,171 @@ async function handleCloud(request, env) {
   return json(body);
 }
 
+const TT_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+function tiktokHostsOk(hostname) {
+  const h = hostname.toLowerCase().replace(/^www\./, "");
+  return h === "tiktok.com" || h.endsWith(".tiktok.com") || h === "tiktokv.com" || h.endsWith(".tiktokv.com") || h === "tiktokcdn.com" || h.endsWith(".tiktokcdn.com") || h.endsWith(".tiktokcdn-us.com") || h.endsWith(".tiktokcdn-eu.com");
+}
+
+function isPublicTikTokUrl(value) {
+  let u;
+  try { u = new URL(String(value ?? "").trim()); } catch { return false; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+  const h = u.hostname.toLowerCase().replace(/^www\./, "");
+  if (h !== "tiktok.com" && h !== "vm.tiktok.com" && h !== "vt.tiktok.com") return false;
+  return /\/video\/\d+/.test(u.pathname) || h === "vm.tiktok.com" || h === "vt.tiktok.com" || /^\/t\/[\w-]+/.test(u.pathname);
+}
+
+function stampFromMs(ms) {
+  const n = Math.max(0, Math.round(Number(ms) || 0));
+  const h = Math.floor(n / 3600000);
+  const m = Math.floor((n % 3600000) / 60000);
+  const s = Math.floor((n % 60000) / 1000);
+  const milli = n % 1000;
+  const p = (v, w) => String(v).padStart(w, "0");
+  return `${p(h, 2)}:${p(m, 2)}:${p(s, 2)}.${p(milli, 3)}`;
+}
+
+function linesFromUtterances(utterances) {
+  const lines = [];
+  for (const u of utterances) {
+    const text = String(u?.text ?? "").replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const start = Number(u.start_time ?? u.start ?? 0);
+    const end = Number(u.end_time ?? u.end ?? start);
+    lines.push({
+      start: stampFromMs(start),
+      end: stampFromMs(Math.max(end, start)),
+      text,
+    });
+  }
+  return lines;
+}
+
+function vttClockToMs(clock) {
+  const parts = String(clock).trim().split(":");
+  const last = parts.pop() ?? "0";
+  const [sec, frac = "0"] = last.split(/[.,]/);
+  const min = Number(parts.pop() ?? 0);
+  const hour = Number(parts.pop() ?? 0);
+  return hour * 3600000 + min * 60000 + Number(sec) * 1000 + Number(frac.padEnd(3, "0").slice(0, 3));
+}
+
+function linesFromVtt(body) {
+  const lines = [];
+  const blocks = String(body).replace(/\r/g, "").split(/\n\s*\n/);
+  for (const block of blocks) {
+    const rows = block.split("\n").map((r) => r.trim()).filter(Boolean);
+    const time = rows.find((r) => r.includes("-->"));
+    if (!time) continue;
+    const [a, b] = time.split("-->");
+    const text = rows.slice(rows.indexOf(time) + 1).join(" ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const start = vttClockToMs(a);
+    const end = vttClockToMs(b);
+    lines.push({ start: stampFromMs(start), end: stampFromMs(Math.max(end, start)), text });
+  }
+  return lines;
+}
+
+function captionCandidates(node, out, seen) {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const item of node) captionCandidates(item, out, seen);
+    return;
+  }
+  const url = node.Url ?? node.url ?? node.subtitleUrl ?? node.subtitle_url;
+  const source = String(node.Source ?? node.source ?? node.Format ?? node.format ?? "").toLowerCase();
+  const lang = String(node.LanguageCodeName ?? node.language ?? node.language_code ?? "");
+  if (typeof url === "string" && /^https?:\/\//.test(url) && !seen.has(url)) {
+    const kind = source.includes("creator") ? "creator_caption" : source.includes("vtt") || url.includes(".vtt") ? "webvtt" : source || "caption";
+    // TikTok caption file URLs are unsigned CDN paths with no "subtitle" or
+    // "caption" in the string. The parent field (subtitleInfos) and Source
+    // (creator_caption, MU, ASR) are what mark them.
+    const marked = source.includes("caption") || source.includes("vtt") || source === "mu" || source === "asr" || /subtitle|caption|webvtt/.test(url);
+    if (marked) {
+      seen.add(url);
+      out.push({ url, kind, lang, rank: kind === "creator_caption" ? 0 : kind === "webvtt" ? 1 : 2 });
+    }
+  }
+  for (const value of Object.values(node)) captionCandidates(value, out, seen);
+}
+
+async function fetchTikTok(url, extra = {}) {
+  return fetch(url, {
+    redirect: "follow",
+    headers: {
+      "user-agent": TT_UA,
+      accept: "text/html,application/json;q=0.9,*/*;q=0.8",
+      "accept-language": "en-US,en;q=0.9",
+      ...extra,
+    },
+  });
+}
+
+function pageFromHtml(html) {
+  const match = html.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!match) return null;
+  try { return JSON.parse(match[1]); } catch { return null; }
+}
+
+async function resolveTikTokPage(rawUrl) {
+  const first = await fetchTikTok(rawUrl);
+  const finalUrl = first.url || rawUrl;
+  const html = await first.text();
+  const data = pageFromHtml(html);
+  if (data) return { data, url: finalUrl };
+  const id = (finalUrl.match(/\/video\/(\d+)/) || rawUrl.match(/\/video\/(\d+)/) || [])[1];
+  if (!id) return { data: null, url: finalUrl };
+  const mobile = await fetchTikTok(`https://www.tiktok.com/@/video/${id}`, {
+    "user-agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+  });
+  return { data: pageFromHtml(await mobile.text()), url: mobile.url || finalUrl };
+}
+
+async function linesFromCaptionUrl(captionUrl) {
+  let parsed;
+  try { parsed = new URL(captionUrl); } catch { return []; }
+  if (!tiktokHostsOk(parsed.hostname)) return [];
+  const res = await fetchTikTok(parsed.toString(), { accept: "application/json,text/vtt,*/*" });
+  if (!res.ok) return [];
+  const body = await res.text();
+  if (body.trim().startsWith("{") || body.trim().startsWith("[")) {
+    try {
+      const jsonBody = JSON.parse(body);
+      const utterances = jsonBody.utterances ?? jsonBody.Utterances ?? [];
+      if (Array.isArray(utterances) && utterances.length) return linesFromUtterances(utterances);
+    } catch { /* fall through to VTT */ }
+  }
+  if (body.includes("-->") || /^WEBVTT/m.test(body)) return linesFromVtt(body);
+  return [];
+}
+
+async function handleLinkTranscript(request) {
+  const body = await request.json().catch(() => null);
+  const raw = String(body?.url ?? "").trim();
+  if (!isPublicTikTokUrl(raw)) return json({ ok: false, error: "invalid_url" }, 400);
+  let page;
+  try {
+    page = await resolveTikTokPage(raw);
+  } catch {
+    return json({ ok: false, error: "unreachable" }, 502);
+  }
+  if (!page.data) return json({ ok: false, error: "no_captions" }, 200);
+  const found = [];
+  captionCandidates(page.data, found, new Set());
+  found.sort((a, b) => a.rank - b.rank || (a.lang.startsWith("eng") ? -1 : 1));
+  for (const cand of found.slice(0, 4)) {
+    try {
+      const lines = await linesFromCaptionUrl(cand.url);
+      if (lines.length) return json({ ok: true, source: "captions", lines });
+    } catch { /* try the next caption URL */ }
+  }
+  return json({ ok: false, error: "no_captions" }, 200);
+}
+
 async function cloudStatus(id, env) {
   if (!env.DB) return json({ error: "not_found" }, 404);
   const row = await env.DB.prepare("SELECT * FROM cloud_jobs WHERE id = ?").bind(id).first();
@@ -304,6 +469,9 @@ async function api(request, env, url) {
   }
   if (path === "/api/pay/checkout") {
     return new Response("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Plans are not on sale</title></head><body><main><h1>Plans are not on sale yet</h1><p>The free transcript on your device is available now. Paid plans open when checkout is connected.</p><p><a href=\"/\">Back to the transcript tool</a></p></main></body></html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+  }
+  if (path === "/api/transcript/link" && request.method === "POST") {
+    return handleLinkTranscript(request);
   }
   if (path === "/api/transcript/cloud" && request.method === "POST") {
     return handleCloud(request, env);

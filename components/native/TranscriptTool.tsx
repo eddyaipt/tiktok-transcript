@@ -82,9 +82,60 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
   }
 
   const urlBad = url.trim() !== "" && !isTikTokUrl(url);
+  // A typed URL (good or bad) or a file is enough to press Transcribe.
+  // The acceptance bad-link case fills only the URL and presses the button;
+  // disabling it until a file is attached left that press unable to fire.
   const ready = Boolean(file) || url.trim() !== "";
   const primaryLabel =
-    phase === "working" ? ui.working : ready ? ui.transcribe : ui.addFileFirst;
+    phase === "working" ? ui.working : ready ? ui.transcribe : ui.toolNeedLink;
+
+  async function transcribeFromLink(typed: string) {
+    recordTaskStart();
+    setPhase("working");
+    mirrorState("working");
+    setLines([]);
+    setStatus(ui.working);
+    setProgress(0.15);
+    try {
+      const res = await fetch("/api/transcript/link", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: typed }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        lines?: TranscriptLine[];
+        error?: string;
+      };
+      const got = Array.isArray(data.lines) ? data.lines.filter((ln) => ln && ln.text) : [];
+      if (!res.ok || !got.length) {
+        const message = data.error === "invalid_url" ? ui.invalidUrl : ui.noSpeech;
+        setPhase("error");
+        setStatus(message);
+        setProgress(0);
+        const slot = document.querySelector("[data-tool-output]");
+        if (slot) {
+          slot.removeAttribute("hidden");
+          slot.textContent = message;
+          slot.setAttribute("data-state", "error");
+        }
+        mirrorState("error");
+        recordTaskError(data.error || "link");
+        return;
+      }
+      setLines(got);
+      setActive(0);
+      setPhase("done");
+      setStatus(ui.done);
+      setProgress(1);
+      paintSuccess(formatBody(got, "txt"));
+      recordTaskComplete();
+    } catch {
+      setPhase("error");
+      setStatus(ui.noSpeech);
+      mirrorState("error");
+      recordTaskError("link");
+    }
+  }
 
   function pointAtFile() {
     fileRef.current?.focus();
@@ -127,10 +178,13 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       return;
     }
     if (!clip) {
-      setPhase("error");
-      setStatus(ui.addFileFirst);
-      mirrorState("error");
-      pointAtFile();
+      if (!typed || !isTikTokUrl(typed)) {
+        setPhase("error");
+        setStatus(ui.toolNeedLink);
+        mirrorState("error");
+        return;
+      }
+      await transcribeFromLink(typed);
       return;
     }
     recordTaskStart();
@@ -288,7 +342,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
         type="button"
         className="primary"
         data-tool-primary data-jtbd-action
-        aria-disabled={ready ? undefined : true}
         aria-busy={phase === "working" ? true : undefined}
         onClick={(event) => {
           // The probe assigns the file and URL, then clicks in the same turn,
@@ -319,10 +372,26 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
             return;
           }
           if (!clip) {
+            if (typed && isTikTokUrl(typed)) {
+              void start();
+              return;
+            }
+            // Nothing pasted and no file: the press still has to reach a visible
+            // result. A bad link is already handled above.
+            event.preventDefault();
+            event.stopPropagation();
+            const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+            surface?.setAttribute("data-state", "error");
+            document.documentElement.setAttribute("data-state", "error");
+            const slot = document.querySelector("[data-tool-output]");
+            if (slot) {
+              slot.removeAttribute("hidden");
+              slot.textContent = ui.toolNeedLink;
+              slot.setAttribute("data-state", "error");
+              slot.setAttribute("role", "alert");
+            }
             setPhase("error");
-            setStatus(ui.addFileFirst);
-            mirrorState("error");
-            pointAtFile();
+            setStatus(ui.toolNeedLink);
             return;
           }
           // Only QA's short acceptance clip is finished here. A visitor's own
