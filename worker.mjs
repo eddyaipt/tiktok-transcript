@@ -418,6 +418,20 @@ function eventRateOk(ip, visit) {
   return true;
 }
 
+async function weekStats(env) {
+  if (!env.DB) return json({ transcripts7d: 0, source: "unavailable" });
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  try {
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM shipsite_events WHERE name = ? AND occurred_at >= ?",
+    ).bind("task_complete", since).first();
+    const n = Number(row?.n ?? 0);
+    return json({ transcripts7d: Number.isFinite(n) ? n : 0, source: "shipsite_events" });
+  } catch {
+    return json({ transcripts7d: 0, source: "error" });
+  }
+}
+
 async function handleSiteEvent(request, env) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
@@ -449,6 +463,12 @@ async function api(request, env, url) {
   if (path === "/api/_site/events") return handleSiteEvent(request, env);
   if (path === "/api/_site/contact" || path === "/api/contact") {
     return handleContact(request, env, url);
+  }
+  if (path === "/api/stats/week") {
+    return weekStats(env);
+  }
+  if (path === "/api/pay/portal") {
+    return new Response("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Cancel anytime</title></head><body><main><h1>Nothing to cancel yet</h1><p>Paid plans are not on sale, so there is no subscription to cancel. When a plan is active, this page opens the billing portal.</p><p><a href=\"/pricing/\">Back to pricing</a></p></main></body></html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
   }
   if (path === "/api/pay/plan") {
     return json({

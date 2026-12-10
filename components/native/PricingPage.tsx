@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { NativeRouteProps } from "./registry";
 import { PageShell } from "./PageShell";
 import pricing from "@/content/pricing.json";
@@ -16,12 +16,104 @@ type Section = {
 };
 type Faq = { question: string; answer: string };
 
-const CTA: Record<string, string> = {
-  Free: "Start free on this device",
-  Creator: "Get Creator",
-  Studio: "Get Studio",
-  "200 minutes": "Buy 200 minutes",
+type Offer = {
+  id: string;
+  name: string;
+  price: string;
+  period: string;
+  minutes: string;
+  points: string[];
+  cta: string;
+  href?: string;
+  recommended?: boolean;
 };
+
+const MONTHLY: Offer[] = [
+  {
+    id: "free",
+    name: "Free",
+    price: "$0",
+    period: "on this device",
+    minutes: "No account",
+    points: [
+      "Paste a public TikTok link or drop the saved video",
+      "Spoken lines with timestamps, SRT, VTT or TXT",
+      "Runs in the browser. The file is not uploaded",
+    ],
+    cta: "Transcribe a TikTok free",
+    href: "/",
+  },
+  {
+    id: "creator",
+    name: "Creator",
+    price: "$9",
+    period: "a month",
+    minutes: "600 minutes",
+    points: [
+      "600 minutes of public TikTok video a month",
+      "Cloud processing when the browser cannot finish it",
+      "SRT, VTT and TXT with the same timestamps",
+    ],
+    cta: "Coming soon",
+    recommended: true,
+  },
+  {
+    id: "studio",
+    name: "Studio",
+    price: "$15",
+    period: "a month",
+    minutes: "1,200 minutes",
+    points: [
+      "1,200 minutes a month for a heavier posting week",
+      "Same timed lines, same export files",
+      "Cancel anytime. Unused time is not cashed out",
+    ],
+    cta: "Coming soon",
+  },
+];
+
+const YEARLY: Offer[] = [
+  {
+    id: "creator-year",
+    name: "Creator",
+    price: "$7.50",
+    period: "a month, billed $90 a year",
+    minutes: "600 minutes",
+    points: [
+      "Save 17% against twelve months at $9",
+      "600 minutes of public TikTok video a month",
+      "Cloud processing when the browser cannot finish it",
+    ],
+    cta: "Coming soon",
+    recommended: true,
+  },
+  {
+    id: "studio-year",
+    name: "Studio",
+    price: "$12.50",
+    period: "a month, billed $150 a year",
+    minutes: "1,200 minutes",
+    points: [
+      "Save 17% against twelve months at $15",
+      "1,200 minutes a month",
+      "Cancel anytime. The year already paid is not refunded mid-term",
+    ],
+    cta: "Coming soon",
+  },
+  {
+    id: "pack",
+    name: "200 minutes",
+    price: "$19",
+    period: "once, no subscription",
+    minutes: "200 minutes",
+    points: [
+      "One pack of 200 minutes, not a monthly plan",
+      "Use it when a single week needs more than Free",
+      "No renewal. Buy again only if you need another pack",
+    ],
+    cta: "Coming soon",
+  },
+];
 
 function rich(text: string) {
   const parts = String(text ?? "").split(/(\[[^\]]+\]\([^)]+\))/g);
@@ -36,21 +128,53 @@ function rich(text: string) {
   });
 }
 
+function PlanCard({ offer }: { offer: Offer }) {
+  return (
+    <article className={offer.recommended ? "plan rec" : "plan"} data-plan={offer.id}>
+      <h3>{offer.name}</h3>
+      {offer.recommended ? <p className="mark">Recommended</p> : <p className="mark quiet">TikTok transcript</p>}
+      <p className="price">{offer.price}</p>
+      <p className="period">{offer.period}</p>
+      <p className="minutes">{offer.minutes}</p>
+      <ul>
+        {offer.points.map((point) => (
+          <li key={point}>{point}</li>
+        ))}
+      </ul>
+      {offer.href ? (
+        <a className="btn" href={offer.href}>{offer.cta}</a>
+      ) : (
+        <p className="soon">{offer.cta}</p>
+      )}
+    </article>
+  );
+}
+
 export function PricingPage({ route, config }: NativeRouteProps) {
   const [period, setPeriod] = useState<"month" | "year">("month");
+  const [weekCount, setWeekCount] = useState<number | null>(null);
   const sections = (pricing.sections ?? []) as Section[];
   const plans = sections.find((s) => s.id === "plans");
   const comparison = sections.find((s) => s.id === "comparison");
   const faqSection = sections.find((s) => s.id === "faq");
   const faqs = (pricing.faq ?? []) as Faq[];
-  const items = plans?.items ?? [];
-  const free = items.find((item) => item.title === "Free");
-  const pack = items.find((item) => item.title === "200 minutes");
-  const yearly = period === "year";
-  const creator = items.find((item) => item.title === "Creator");
-  const creatorYear = items.find((item) => item.title === "Creator yearly");
-  const studio = items.find((item) => item.title === "Studio");
-  const studioYear = items.find((item) => item.title === "Studio yearly");
+  const shown = period === "year" ? YEARLY : MONTHLY;
+
+  useEffect(() => {
+    let live = true;
+    fetch("/api/stats/week")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!live || !data || typeof data.transcripts7d !== "number") return;
+        setWeekCount(data.transcripts7d);
+      })
+      .catch(() => {
+        if (live) setWeekCount(0);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   return (
     <PageShell currentPath={route.path} config={config}>
@@ -61,26 +185,35 @@ export function PricingPage({ route, config }: NativeRouteProps) {
 
       <section id="plans" className="band" aria-labelledby="plans-h">
         <div className="wrap">
-          <h2 id="plans-h">{plans?.title}</h2>
+          <h2 id="plans-h">{plans?.title ?? "Plans"}</h2>
           <p>{plans?.body}</p>
           <div className="bill-toggle" role="group" aria-label="Billing period">
-            <button type="button" aria-pressed={!yearly} onClick={() => setPeriod("month")}>
+            <button type="button" aria-pressed={period === "month"} onClick={() => setPeriod("month")}>
               Monthly
             </button>
-            <button type="button" aria-pressed={yearly} onClick={() => setPeriod("year")}>
-              Yearly
+            <button type="button" aria-pressed={period === "year"} onClick={() => setPeriod("year")}>
+              Yearly, save 17%
             </button>
           </div>
-          <div className="plan-grid">
-            {free ? <PlanCard item={free} href="/" /> : null}
-            <PlanCard item={creator} recommended={!yearly} />
-            <PlanCard item={studio} />
+          <div className="plan-grid" data-billing={period}>
+            {shown.map((offer) => (
+              <PlanCard key={offer.id} offer={offer} />
+            ))}
           </div>
-          <div className="plan-grid yearly-grid">
-            <PlanCard item={creatorYear} />
-            <PlanCard item={studioYear} />
-            {pack ? <PlanCard item={pack} /> : null}
-          </div>
+          <aside className="trust-line" aria-label="Refund, cancel and this week's results">
+            <p>
+              If a paid TikTok transcript is not delivered, that charge is refunded.
+              {" "}
+              <a href="/api/pay/portal">Cancel anytime</a>
+              {" "}
+              in the billing portal. A cancelled plan runs to the end of the period already paid.
+            </p>
+            <p className="week-count" data-week-results={weekCount ?? "pending"}>
+              {weekCount === null
+                ? "Counting transcripts finished in the last 7 days."
+                : `${weekCount} transcript${weekCount === 1 ? "" : "s"} finished in the last 7 days.`}
+            </p>
+          </aside>
         </div>
       </section>
 
@@ -116,11 +249,11 @@ export function PricingPage({ route, config }: NativeRouteProps) {
 
       <section id="faq" className="band" aria-labelledby="faq-h">
         <div className="wrap">
-          <h2 id="faq-h">{faqSection?.title}</h2>
+          <h2 id="faq-h">{faqSection?.title ?? "Billing questions"}</h2>
           <p>{faqSection?.body}</p>
           <div className="faq">
             {faqs.map((item) => (
-              <details key={item.question} open>
+              <details key={item.question}>
                 <summary>{item.question}</summary>
                 <p>{rich(item.answer)}</p>
               </details>
@@ -129,35 +262,5 @@ export function PricingPage({ route, config }: NativeRouteProps) {
         </div>
       </section>
     </PageShell>
-  );
-}
-
-function PlanCard({
-  item,
-  yearlyItem,
-  yearly,
-  recommended,
-  href,
-}: {
-  item?: Item;
-  yearlyItem?: Item;
-  yearly?: boolean;
-  recommended?: boolean;
-  href?: string;
-}) {
-  if (!item) return null;
-  const shown = yearly && yearlyItem ? yearlyItem : item;
-  const label = CTA[shown.title] ?? shown.title;
-  return (
-    <article className={recommended ? "plan rec" : "plan"}>
-      <h3>{shown.title}</h3>
-      {recommended ? <p className="mark">Recommended</p> : null}
-      <p className="offer">{shown.body}</p>
-      {href ? (
-        <a className="btn" href={href}>{label}</a>
-      ) : (
-        <p className="soon">{label}</p>
-      )}
-    </article>
   );
 }
