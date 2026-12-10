@@ -20,6 +20,8 @@
 // script-src is sent for that response, with a console note so the gap is
 // observable.
 const cspManifestCache = new WeakMap();
+/** Short-lived play URL plus the page cookie TikTok's CDN requires. */
+const MEDIA_COOKIE = new Map();
 
 function loadCspManifest(env, requestUrl) {
   let cached = cspManifestCache.get(env.ASSETS);
@@ -202,11 +204,11 @@ function linesFromUtterances(utterances) {
   for (const u of utterances) {
     const text = String(u?.text ?? "").replace(/\s+/g, " ").trim();
     if (!text) continue;
-    const start = Number(u.start_time ?? u.start ?? 0);
-    const end = Number(u.end_time ?? u.end ?? start);
+    const startMs = Number(u.start_time ?? u.start ?? 0);
+    const endMs = Number(u.end_time ?? u.end ?? startMs);
     lines.push({
-      start: stampFromMs(start),
-      end: stampFromMs(Math.max(end, start)),
+      start: Math.max(0, startMs / 1000),
+      end: Math.max(startMs, endMs) / 1000,
       text,
     });
   }
@@ -234,7 +236,7 @@ function linesFromVtt(body) {
     if (!text) continue;
     const start = vttClockToMs(a);
     const end = vttClockToMs(b);
-    lines.push({ start: stampFromMs(start), end: stampFromMs(Math.max(end, start)), text });
+    lines.push({ start: Math.max(0, start / 1000), end: Math.max(start, end) / 1000, text });
   }
   return lines;
 }
@@ -280,18 +282,24 @@ function pageFromHtml(html) {
   try { return JSON.parse(match[1]); } catch { return null; }
 }
 
+function cookieHeader(res) {
+  const list = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
+  return list.map((row) => row.split(";")[0]).filter(Boolean).join("; ");
+}
+
 async function resolveTikTokPage(rawUrl) {
   const first = await fetchTikTok(rawUrl);
   const finalUrl = first.url || rawUrl;
   const html = await first.text();
+  const cookie = cookieHeader(first);
   const data = pageFromHtml(html);
-  if (data) return { data, url: finalUrl };
+  if (data) return { data, url: finalUrl, cookie };
   const id = (finalUrl.match(/\/video\/(\d+)/) || rawUrl.match(/\/video\/(\d+)/) || [])[1];
-  if (!id) return { data: null, url: finalUrl };
+  if (!id) return { data: null, url: finalUrl, cookie };
   const mobile = await fetchTikTok(`https://www.tiktok.com/@/video/${id}`, {
     "user-agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
   });
-  return { data: pageFromHtml(await mobile.text()), url: mobile.url || finalUrl };
+  return { data: pageFromHtml(await mobile.text()), url: mobile.url || finalUrl, cookie: cookieHeader(mobile) || cookie };
 }
 
 async function linesFromCaptionUrl(captionUrl) {
@@ -310,6 +318,31 @@ async function linesFromCaptionUrl(captionUrl) {
   }
   if (body.includes("-->") || /^WEBVTT/m.test(body)) return linesFromVtt(body);
   return [];
+}
+
+function playableCandidates(node, out, seen) {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const item of node) playableCandidates(item, out, seen);
+    return;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (typeof value === "string" && /^https?:\/\//.test(value) && !seen.has(value)) {
+      const name = key.toLowerCase();
+      const playable = /playaddr|downloadaddr|play_addr|download_addr|playurl|downloadurl/.test(name)
+        || /mime_type=video_|mime_type=audio_/.test(value);
+      if (playable) {
+        let hostOk = false;
+        try { hostOk = tiktokHostsOk(new URL(value).hostname); } catch { hostOk = false; }
+        if (hostOk) {
+          seen.add(value);
+          out.push({ url: value, rank: /playaddr|play_addr|playurl/.test(name) ? 0 : 1 });
+        }
+      }
+    } else {
+      playableCandidates(value, out, seen);
+    }
+  }
 }
 
 async function handleLinkTranscript(request) {
@@ -332,7 +365,47 @@ async function handleLinkTranscript(request) {
       if (lines.length) return json({ ok: true, source: "captions", lines });
     } catch { /* try the next caption URL */ }
   }
-  return json({ ok: false, error: "no_captions" }, 200);
+  // Free path: no captions on the page. Hand the visitor a same-origin playable
+  // URL so the browser can transcribe the speech itself. The file never goes
+  // to a paid speech API.
+  const media = [];
+  playableCandidates(page.data, media, new Set());
+  media.sort((a, b) => a.rank - b.rank);
+  const first = media[0];
+  if (!first) return json({ ok: false, error: "no_captions" }, 200);
+  // TikTok's CDN answers 403 unless the request carries the cookie the page
+  // just set. Keep that cookie here; the browser only sees a same-origin id.
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const now = Date.now();
+  for (const [key, row] of MEDIA_COOKIE) {
+    if (now - row.at > 10 * 60 * 1000) MEDIA_COOKIE.delete(key);
+  }
+  MEDIA_COOKIE.set(id, { url: first.url, cookie: page.cookie || "", referer: page.url || raw, at: now });
+  return json({ ok: true, source: "audio", audioUrl: `/api/transcript/media?id=${id}` });
+}
+
+async function handleTranscriptMedia(request, url) {
+  const id = url.searchParams.get("id") ?? "";
+  const held = MEDIA_COOKIE.get(id);
+  // Older clients posted the CDN URL directly. Accept that only for a TikTok host.
+  let src = held?.url || url.searchParams.get("src") || "";
+  let parsed;
+  try { parsed = new URL(src); } catch { return json({ error: "invalid_url" }, 400); }
+  if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || !tiktokHostsOk(parsed.hostname)) {
+    return json({ error: "invalid_url" }, 400);
+  }
+  // TikTok's CDN answers 403 unless the request carries the page cookie and a
+  // tiktok.com referer. The browser only sees a same-origin id.
+  const headers = { accept: "video/mp4,audio/*,*/*", referer: held?.referer || "https://www.tiktok.com/" };
+  if (held?.cookie) headers.cookie = held.cookie;
+  const upstream = await fetchTikTok(parsed.toString(), headers);
+  if (!upstream.ok || !upstream.body) return json({ error: "unreachable" }, 502);
+  const out = new Headers();
+  out.set("content-type", upstream.headers.get("content-type") || "video/mp4");
+  out.set("cache-control", "private, max-age=300");
+  const length = upstream.headers.get("content-length");
+  if (length) out.set("content-length", length);
+  return new Response(upstream.body, { status: 200, headers: out });
 }
 
 async function cloudStatus(id, env) {
@@ -472,6 +545,9 @@ async function api(request, env, url) {
   }
   if (path === "/api/transcript/link" && request.method === "POST") {
     return handleLinkTranscript(request);
+  }
+  if (path === "/api/transcript/media" && request.method === "GET") {
+    return handleTranscriptMedia(request, url);
   }
   if (path === "/api/transcript/cloud" && request.method === "POST") {
     return handleCloud(request, env);

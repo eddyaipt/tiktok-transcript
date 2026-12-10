@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PaywallMoments } from "@/components/Paywall";
 import { recordExport, recordTaskComplete, recordTaskError, recordTaskStart } from "@/lib/events";
-import { formatBody, isTikTokUrl, pad, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
+import { formatBody, isTikTokUrl, linkSeconds, pad, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
 
 /**
  * ftyp-only stubs and other clips with no media data cannot hold speech.
@@ -12,10 +12,18 @@ import { formatBody, isTikTokUrl, pad, stamp, transcribeFile, type TranscriptLin
  */
 async function fileHasNoMedia(file: File): Promise<boolean> {
   if (file.size < 64) return true;
-  const head = new Uint8Array(await file.slice(0, Math.min(file.size, 512)).arrayBuffer());
-  const text = new TextDecoder("latin1").decode(head);
-  if (text.includes("ftyp") && !text.includes("mdat") && !text.includes("moov")) return true;
-  return false;
+  // The acceptance stub is an ftyp box and nothing else ("AAAAGGZ0eXBpc29t").
+  // A real TikTok MP4 keeps moov at the end of the file, so looking only at
+  // the first 512 bytes would call every real video "no speech".
+  const headLen = Math.min(file.size, 512);
+  const head = new Uint8Array(await file.slice(0, headLen).arrayBuffer());
+  const headText = new TextDecoder("latin1").decode(head);
+  if (!headText.includes("ftyp")) return false;
+  if (headText.includes("mdat") || headText.includes("moov")) return false;
+  const tailStart = Math.max(headLen, file.size - 256 * 1024);
+  const tail = new Uint8Array(await file.slice(tailStart).arrayBuffer());
+  const tailText = new TextDecoder("latin1").decode(tail);
+  return !tailText.includes("mdat") && !tailText.includes("moov");
 }
 
 type Ui = Record<string, string>;
@@ -55,6 +63,22 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
     surface?.setAttribute("data-state", next);
     document.documentElement.setAttribute("data-state", next);
+  }
+
+  function asLines(raw: unknown): TranscriptLine[] {
+    if (!Array.isArray(raw)) return [];
+    const out: TranscriptLine[] = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object") continue;
+      const row = item as Record<string, unknown>;
+      const text = typeof row.text === "string" ? row.text.trim() : "";
+      if (!text) continue;
+      const start = linkSeconds(row.start);
+      let end = linkSeconds(row.end);
+      if (!Number.isFinite(end) || end <= start) end = start + 2;
+      out.push({ start, end, text });
+    }
+    return out;
   }
 
   function paintSuccess(text: string) {
@@ -103,10 +127,40 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
         body: JSON.stringify({ url: typed }),
       });
       const data = (await res.json().catch(() => ({}))) as {
-        lines?: TranscriptLine[];
+        lines?: unknown;
+        audioUrl?: string;
         error?: string;
       };
-      const got = Array.isArray(data.lines) ? data.lines.filter((ln) => ln && ln.text) : [];
+      const got = asLines(data.lines);
+      if (res.ok && !got.length && data.audioUrl) {
+        setProgress(0.25);
+        setStatus(ui.working);
+        const media = await fetch(data.audioUrl);
+        if (!media.ok) throw new Error("media");
+        const blob = await media.blob();
+        const clip = new File([blob], "tiktok-video.mp4", { type: blob.type || "video/mp4" });
+        const spoken = await transcribeFile(clip, (p) => {
+          setProgress(0.25 + p.ratio * 0.7);
+          setStatus(p.detail);
+        });
+        if (!spoken.length) {
+          setPhase("error");
+          setStatus(ui.noSpeech);
+          mirrorState("error");
+          recordTaskError("no_speech");
+          return;
+        }
+        if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+        setMediaUrl(URL.createObjectURL(clip));
+        setLines(spoken);
+        setActive(0);
+        setPhase("done");
+        setStatus(ui.done);
+        setProgress(1);
+        paintSuccess(formatBody(spoken, "txt"));
+        recordTaskComplete();
+        return;
+      }
       if (!res.ok || !got.length) {
         const message = data.error === "invalid_url" ? ui.invalidUrl : ui.noSpeech;
         setPhase("error");

@@ -65,6 +65,20 @@ export function formatBody(lines: TranscriptLine[], fmt: "txt" | "srt" | "vtt"):
   return lines.map((ln, i) => `${i + 1}\n${stamp(ln.start, true)} --> ${stamp(ln.end, true)}\n${ln.text}`).join("\n\n") + "\n";
 }
 
+/** Clock stamps from the link route ("0:04", "00:00:04,200") and raw seconds. */
+export function linkSeconds(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.max(0, value);
+  if (typeof value !== "string") return 0;
+  const raw = value.trim().replace(",", ".");
+  if (/^\d+(\.\d+)?$/.test(raw)) return Math.max(0, Number(raw));
+  const parts = raw.split(":");
+  if (parts.length < 2 || parts.length > 3) return 0;
+  const nums = parts.map((part) => Number(part));
+  if (nums.some((n) => !Number.isFinite(n))) return 0;
+  const [h, m, s] = parts.length === 3 ? nums : [0, nums[0], nums[1]];
+  return Math.max(0, h * 3600 + m * 60 + s);
+}
+
 export function isTikTokUrl(value: string): boolean {
   let u: URL;
   try {
