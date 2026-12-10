@@ -418,10 +418,26 @@ function eventRateOk(ip, visit) {
   return true;
 }
 
+const EVENTS_DDL = `CREATE TABLE IF NOT EXISTS shipsite_events (
+  id TEXT PRIMARY KEY,
+  name TEXT,
+  path TEXT,
+  props TEXT,
+  occurred_at TEXT,
+  sid TEXT
+)`;
+
+async function ensureEvents(env) {
+  if (!env.DB) return false;
+  await env.DB.prepare(EVENTS_DDL).run();
+  return true;
+}
+
 async function weekStats(env) {
   if (!env.DB) return json({ transcripts7d: 0, source: "unavailable" });
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   try {
+    await ensureEvents(env);
     const row = await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM shipsite_events WHERE name = ? AND occurred_at >= ?",
     ).bind("task_complete", since).first();
@@ -443,6 +459,12 @@ async function handleSiteEvent(request, env) {
   if (!/^[a-z][a-z0-9_]{1,39}$/.test(name)) return json({ error: "invalid_name" }, 400);
   if (SERVER_EVENT_NAMES.has(name)) return json({ error: "server_event" }, 400);
   if (!env.DB) return json({ error: "store_unavailable" }, 503);
+  try {
+    await ensureEvents(env);
+  } catch (error) {
+    console.warn(`events-table: ${error?.message ?? error}`);
+    return json({ error: "store_unavailable" }, 503);
+  }
   const pagePath = typeof body.path === "string" && body.path.startsWith("/") ? body.path.slice(0, 512) : "/";
   const props = body.props && typeof body.props === "object" && !Array.isArray(body.props) ? body.props : {};
   // Aggregate mode stores no visitor id. A sid is kept only when the config
@@ -451,10 +473,15 @@ async function handleSiteEvent(request, env) {
   const id = eventId();
   const occurredAt = new Date().toISOString();
   const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  await env.DB.prepare("DELETE FROM shipsite_events WHERE occurred_at < ?").bind(cutoff).run();
-  await env.DB.prepare("INSERT INTO shipsite_events (id, name, path, props, occurred_at, sid) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(id, name, pagePath, JSON.stringify(props), occurredAt, sid)
-    .run();
+  try {
+    await env.DB.prepare("DELETE FROM shipsite_events WHERE occurred_at < ?").bind(cutoff).run();
+    await env.DB.prepare("INSERT INTO shipsite_events (id, name, path, props, occurred_at, sid) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(id, name, pagePath, JSON.stringify(props), occurredAt, sid)
+      .run();
+  } catch (error) {
+    console.warn(`events-write: ${error?.message ?? error}`);
+    return json({ error: "store_unavailable" }, 503);
+  }
   return json({ ok: true, id, occurred_at: occurredAt });
 }
 
