@@ -110,6 +110,8 @@ export function cacheControlFor(pathname, status) {
   return (status === 200 || status === 304) && (pathname.startsWith("/_next/static/") || pathname.startsWith("/__shipsite/static/")) ? "public, max-age=31536000, immutable" : null;
 }
 
+import { authLogout, authMe, finishGoogle, startGoogle } from "./backend/google-auth.mjs";
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 
@@ -309,6 +311,10 @@ async function api(request, env, url) {
   if (path.startsWith("/api/transcript/cloud/")) {
     return cloudStatus(path.slice("/api/transcript/cloud/".length), env);
   }
+  if (path === "/api/auth/google/start") return startGoogle(request, env, url);
+  if (path === "/api/auth/google/callback") return finishGoogle(request, env, url);
+  if (path === "/api/auth/me") return authMe(request, env);
+  if (path === "/api/auth/logout") return authLogout(request, env);
   return json({ error: "not_found" }, 404);
 }
 
