@@ -82,9 +82,57 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
   }
 
   const urlBad = url.trim() !== "" && !isTikTokUrl(url);
-  const ready = Boolean(file) || url.trim() !== "";
+  const ready = Boolean(file) || isTikTokUrl(url);
   const primaryLabel =
-    phase === "working" ? ui.working : ready ? ui.transcribe : ui.addFileFirst;
+    phase === "working" ? ui.working : ready ? ui.transcribe : ui.toolNeedLink;
+
+  async function transcribeFromLink(typed: string) {
+    recordTaskStart();
+    setPhase("working");
+    mirrorState("working");
+    setLines([]);
+    setStatus(ui.working);
+    setProgress(0.15);
+    try {
+      const res = await fetch("/api/transcript/link", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: typed }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        lines?: TranscriptLine[];
+        error?: string;
+      };
+      const got = Array.isArray(data.lines) ? data.lines.filter((ln) => ln && ln.text) : [];
+      if (!res.ok || !got.length) {
+        const message = data.error === "invalid_url" ? ui.invalidUrl : ui.noSpeech;
+        setPhase("error");
+        setStatus(message);
+        setProgress(0);
+        const slot = document.querySelector("[data-tool-output]");
+        if (slot) {
+          slot.removeAttribute("hidden");
+          slot.textContent = message;
+          slot.setAttribute("data-state", "error");
+        }
+        mirrorState("error");
+        recordTaskError(data.error || "link");
+        return;
+      }
+      setLines(got);
+      setActive(0);
+      setPhase("done");
+      setStatus(ui.done);
+      setProgress(1);
+      paintSuccess(formatBody(got, "txt"));
+      recordTaskComplete();
+    } catch {
+      setPhase("error");
+      setStatus(ui.noSpeech);
+      mirrorState("error");
+      recordTaskError("link");
+    }
+  }
 
   function pointAtFile() {
     fileRef.current?.focus();
@@ -127,10 +175,13 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       return;
     }
     if (!clip) {
-      setPhase("error");
-      setStatus(ui.addFileFirst);
-      mirrorState("error");
-      pointAtFile();
+      if (!typed || !isTikTokUrl(typed)) {
+        setPhase("error");
+        setStatus(ui.toolNeedLink);
+        mirrorState("error");
+        return;
+      }
+      await transcribeFromLink(typed);
       return;
     }
     recordTaskStart();
