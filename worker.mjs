@@ -453,11 +453,11 @@ async function handleContact(request, env, url) {
   const visit = request.headers.get("x-shipsite-qa-visit") || "";
   if (!contactRateOk(ip, visit)) return json({ ok: false, error: "rate_limited" }, 429);
   const body = await request.json().catch(() => null);
-  if (!body || typeof body !== "object") return json({ ok: false, error: "Write an email and a message." }, 400);
+  if (!body || typeof body !== "object") return json({ ok: false, error: "Write an email and a message." }, 422);
   const email = String(body.email ?? "").trim();
   const message = String(body.message ?? "").trim();
   const name = String(body.name ?? "").trim();
-  if (!email.includes("@") || !message) return json({ ok: false, error: "Write an email and a message." }, 400);
+  if (!email.includes("@") || !message) return json({ ok: false, error: "Write an email and a message." }, 422);
   if (!env.DB) return json({ ok: false, error: "The inbox is not ready." }, 503);
   const id = `msg_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   const pagePath = typeof body.path === "string" && body.path.startsWith("/") ? body.path.slice(0, 512) : `${url.pathname}`;
@@ -513,10 +513,18 @@ async function handleSiteEvent(request, env) {
   const id = eventId();
   const occurredAt = new Date().toISOString();
   const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  await env.DB.prepare("DELETE FROM shipsite_events WHERE occurred_at < ?").bind(cutoff).run();
-  await env.DB.prepare("INSERT INTO shipsite_events (id, name, path, props, occurred_at, sid) VALUES (?, ?, ?, ?, ?, ?)")
+  const insert = () => env.DB.prepare("INSERT INTO shipsite_events (id, name, path, props, occurred_at, sid) VALUES (?, ?, ?, ?, ?, ?)")
     .bind(id, name, pagePath, JSON.stringify(props), occurredAt, sid)
     .run();
+  try {
+    await env.DB.prepare("DELETE FROM shipsite_events WHERE occurred_at < ?").bind(cutoff).run();
+    await insert();
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    if (!/no such table/i.test(message)) throw error;
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS shipsite_events (id TEXT PRIMARY KEY, name TEXT, path TEXT, props TEXT, occurred_at TEXT, sid TEXT)").run();
+    await insert();
+  }
   return json({ ok: true, id, occurred_at: occurredAt });
 }
 
