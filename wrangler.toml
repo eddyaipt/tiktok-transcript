@@ -43,6 +43,7 @@ binding = "CF_VERSION_METADATA"
 binding = "DB"
 database_name = "tiktok-transcript-preview"
 database_id = "f09c9b15-dd18-42ff-bca3-76df840cf1a1"
+migrations_dir = "migrations"
 
 [env.preview.vars]
 NEXT_PUBLIC_SITE_URL = "https://prj-1a943c89-875-tiktok-transcri.shipsite-preview.dev"
@@ -70,6 +71,7 @@ binding = "CF_VERSION_METADATA"
 binding = "DB"
 database_name = "tiktok-transcript-production"
 database_id = "28648aeb-1289-469f-9e16-4eb2a7b5f7fa"
+migrations_dir = "migrations"
 
 [env.production.vars]
 NEXT_PUBLIC_SITE_URL = "https://prj-1a943c89-875-tiktok-transcri.shipsite-preview.dev"

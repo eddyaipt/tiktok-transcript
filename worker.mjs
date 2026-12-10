@@ -291,6 +291,12 @@ function eventRateOk(ip, visit) {
   return true;
 }
 
+async function ensureEventsTable(env) {
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS shipsite_events (id TEXT PRIMARY KEY, name TEXT, path TEXT, props TEXT, occurred_at TEXT, sid TEXT)"
+  ).run();
+}
+
 async function handleSiteEvent(request, env) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
@@ -310,6 +316,7 @@ async function handleSiteEvent(request, env) {
   const id = eventId();
   const occurredAt = new Date().toISOString();
   const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+  await ensureEventsTable(env);
   await env.DB.prepare("DELETE FROM shipsite_events WHERE occurred_at < ?").bind(cutoff).run();
   await env.DB.prepare("INSERT INTO shipsite_events (id, name, path, props, occurred_at, sid) VALUES (?, ?, ?, ?, ?, ?)")
     .bind(id, name, pagePath, JSON.stringify(props), occurredAt, sid)
@@ -346,6 +353,10 @@ async function api(request, env, url) {
   }
   if (path.startsWith("/api/transcript/cloud/")) {
     return cloudStatus(path.slice("/api/transcript/cloud/".length), env);
+  }
+  if (path === "/api/auth/config") {
+    const signInReady = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+    return json({ sign_in_ready: signInReady });
   }
   if (path === "/api/auth/google/start") return startGoogle(request, env, url);
   if (path === "/api/auth/google/callback") return finishGoogle(request, env, url);
