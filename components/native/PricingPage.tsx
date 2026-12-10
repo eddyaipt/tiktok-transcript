@@ -25,12 +25,12 @@ const CTA: Record<string, string> = {
   "200 minutes": "Buy 200 minutes",
 };
 
-const CHECKOUT: Record<string, string> = {
-  Creator: "/api/pay/checkout?plan=creator",
-  "Creator yearly": "/api/pay/checkout?plan=creator_yearly",
-  Studio: "/api/pay/checkout?plan=studio",
-  "Studio yearly": "/api/pay/checkout?plan=studio_yearly",
-  "200 minutes": "/api/pay/checkout?plan=minutes_200",
+const CHECKOUT: Record<string, { href: string; product: string }> = {
+  Creator: { href: "/api/pay/checkout?plan=creator", product: "creator" },
+  "Creator yearly": { href: "/api/pay/checkout?plan=creator-annual", product: "creator-annual" },
+  Studio: { href: "/api/pay/checkout?plan=studio", product: "studio" },
+  "Studio yearly": { href: "/api/pay/checkout?plan=studio-annual", product: "studio-annual" },
+  "200 minutes": { href: "/api/pay/checkout?plan=pack-200", product: "pack-200" },
 };
 
 function rich(text: string) {
@@ -186,7 +186,7 @@ function PlanCard({
   if (!item) return null;
   const shown = yearly && yearlyItem ? yearlyItem : item;
   const label = CTA[shown.title] ?? shown.title;
-  const checkout = CHECKOUT[shown.title];
+  const offer = CHECKOUT[shown.title];
   return (
     <article className={recommended ? "plan rec" : "plan"}>
       <h3>{shown.title}</h3>
@@ -194,8 +194,8 @@ function PlanCard({
       <p className="offer">{shown.body}</p>
       {href ? (
         <a className="btn" href={href}>{label}</a>
-      ) : checkout ? (
-        <a className="btn" href={checkout} data-shipsite-checkout="">{label}</a>
+      ) : offer ? (
+        <a className="btn" href={offer.href} data-shipsite-checkout="" data-product={offer.product}>{label}</a>
       ) : (
         <p className="soon">{label}</p>
       )}

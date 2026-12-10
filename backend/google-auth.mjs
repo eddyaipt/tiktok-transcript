@@ -91,7 +91,8 @@ export function callbackUrl(requestUrl) {
 
 function safeReturn(value) {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/";
-  if (value.startsWith("/api/")) return "/";
+  // Checkout and the billing portal are the addresses a signed-in buyer returns to.
+  if (value.startsWith("/api/") && !value.startsWith("/api/pay/")) return "/";
   return value.slice(0, 512);
 }
 
@@ -195,7 +196,7 @@ export async function startGoogle(request, env, url) {
   }
   const state = randomToken(24);
   const nonce = randomToken(24);
-  const returnTo = safeReturn(url.searchParams.get("next") || url.searchParams.get("return"));
+  const returnTo = safeReturn(url.searchParams.get("returnTo") || url.searchParams.get("next") || url.searchParams.get("return"));
   const now = new Date();
   await saveState(env, {
     state,

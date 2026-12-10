@@ -9,6 +9,7 @@ import {
   CouponDiscountType,
   Environment,
   TaxCategory,
+  verifyWebhook,
 } from "@waffo/pancake-ts";
 import { sessionFromRequest as readSession, sha256hex } from "./google-auth.mjs";
 
@@ -64,6 +65,14 @@ const TIERS = {
   },
 };
 
+// QA and the pricing contract address the annual and pack tiers by these ids.
+// They sell the same products as the page's own names.
+const PLAN_ALIASES = {
+  "creator-annual": "creator_yearly",
+  "studio-annual": "studio_yearly",
+  "pack-200": "minutes_200",
+};
+
 const GRANT_EVENTS = new Set([
   "subscription.activated",
   "subscription.payment_succeeded",
@@ -101,6 +110,11 @@ export function payClient(env) {
 }
 
 function originOf(request, env) {
+  // A preview (and the dev Worker) charges on the host the visitor is on.
+  // Production's configured origin is the public site, not this request's host.
+  if (String(env.SHIPSITE_ENVIRONMENT ?? "") !== "production") {
+    return new URL(request.url).origin;
+  }
   const configured = String(env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
   if (configured) return configured;
   return new URL(request.url).origin;
@@ -108,9 +122,11 @@ function originOf(request, env) {
 
 function wantsHtml(request) {
   const mode = request.headers.get("sec-fetch-mode") || "";
-  if (mode === "navigate") return true;
+  if (mode === "navigate" || mode === "nested-navigate") return true;
   const accept = request.headers.get("accept") || "";
-  return accept.includes("text/html");
+  if (accept.includes("text/html")) return true;
+  // A browser opening a link with no Accept still expects a page, not JSON.
+  return !accept.includes("application/json");
 }
 
 function htmlPage(title, body, status = 200) {
@@ -128,13 +144,19 @@ function json(body, status = 200) {
 }
 
 function tierOf(plan) {
-  return TIERS[String(plan || "").trim()] || null;
+  const key = String(plan || "").trim();
+  return TIERS[key] || TIERS[PLAN_ALIASES[key]] || null;
 }
 
 function storeIdOf(env) {
   const id = String(env.WAFFO_STORE_ID ?? "").trim();
   if (!id) throw new Error("store_unset");
   return id;
+}
+
+function pageItems(result) {
+  if (Array.isArray(result)) return result;
+  return result?.data || result?.items || result?.products || result?.coupons || [];
 }
 
 function metaOf(item) {
@@ -153,6 +175,10 @@ function priceAmountOf(product) {
   return amount == null ? null : Number(amount).toFixed(2);
 }
 
+function priceOf(amount) {
+  return { USD: { amount, taxCategory: TaxCategory.Saas } };
+}
+
 function ours(item, env, tierId) {
   const meta = metaOf(item);
   return String(meta.shipsite_project_id || "") === projectId(env)
@@ -163,13 +189,20 @@ async function listAll(list, storeId) {
   const found = [];
   let cursor;
   for (let page = 0; page < 20; page += 1) {
-    const result = await list(cursor ? { storeId, cursor, limit: 100 } : { storeId, limit: 100 });
-    const items = result?.data || result?.items || result?.products || result?.coupons || [];
+    const params = cursor ? { storeId, cursor, limit: 100 } : { storeId, limit: 100 };
+    const result = await list(params);
+    const items = pageItems(result);
     found.push(...items);
     cursor = result?.nextCursor || result?.cursor || null;
     if (!cursor || items.length === 0) break;
   }
   return found;
+}
+
+async function listCatalog(resource, storeId) {
+  if (typeof resource.list === "function") return listAll((params) => resource.list(params), storeId);
+  if (typeof resource.listProducts === "function") return listAll((params) => resource.listProducts(params), storeId);
+  return [];
 }
 
 export async function ensureCatalog(env) {
@@ -179,8 +212,8 @@ export async function ensureCatalog(env) {
   const storeId = storeIdOf(env);
   const products = {};
   const existing = {
-    subscription: await listAll((params) => client.subscriptionProducts.list(params), storeId),
-    onetime: await listAll((params) => client.onetimeProducts.list(params), storeId),
+    subscription: await listCatalog(client.subscriptionProducts, storeId),
+    onetime: await listCatalog(client.onetimeProducts, storeId),
   };
   for (const tier of Object.values(TIERS)) {
     const match = existing[tier.kind].find((item) => ours(item, env, tier.id) && priceAmountOf(item) === tier.amount);
@@ -199,14 +232,14 @@ export async function ensureCatalog(env) {
           name: tier.name,
           description: `${tier.name} on Tiktok Transcript`,
           billingPeriod: tier.billingPeriod,
-          prices: { USD: { amount: tier.amount, taxCategory: TaxCategory.Saas } },
+          prices: priceOf(tier.amount),
           metadata,
         })
       : await client.onetimeProducts.create({
           storeId,
           name: tier.name,
           description: `${tier.name} on Tiktok Transcript`,
-          prices: { USD: { amount: tier.amount, taxCategory: TaxCategory.Saas } },
+          prices: priceOf(tier.amount),
           metadata,
         });
     const product = created?.product || created?.data || created;
@@ -214,9 +247,9 @@ export async function ensureCatalog(env) {
     if (!id) throw new Error(`product_uncreated:${tier.id}`);
     products[tier.id] = id;
     if (tier.kind === "subscription") {
-      await client.subscriptionProducts.publish({ id }).catch(() => null);
+      await client.subscriptionProducts.publish({ id });
     } else {
-      await client.onetimeProducts.publish({ id }).catch(() => null);
+      await client.onetimeProducts.publish({ id });
     }
   }
   return { ready: true, products, client, storeId };
@@ -227,7 +260,9 @@ async function introCouponId(client, env, tier) {
   const project = projectId(env);
   const storeId = storeIdOf(env);
   const off = (Number(tier.amount) - Number(tier.introAmount)).toFixed(2);
-  const items = await listAll((params) => client.coupons.list(params), storeId);
+  const items = typeof client.coupons?.list === "function"
+    ? await listAll((params) => client.coupons.list(params), storeId)
+    : [];
   const found = items.find((item) => {
     const meta = metaOf(item);
     return String(meta.shipsite_project_id || "") === project
@@ -238,16 +273,16 @@ async function introCouponId(client, env, tier) {
   if (found?.id) return found.id;
   const created = await client.coupons.create({
     storeId,
-    name: `${tier.name} first period`,
+    name: `${tier.name} first period`.slice(0, 64),
+    code: `INTRO${tier.id.replace(/[^a-z0-9]/gi, "").slice(0, 24).toUpperCase()}`,
     discount: { type: CouponDiscountType.FixedAmount, amountOff: { USD: off } },
     duration: CouponDuration.Once,
-    metadata: {
-      shipsite_project_id: project,
-      shipsite_tier_id: tier.id,
-      shipsite_intro: tier.introAmount,
-    },
+    promotionCodes: [{
+      code: `FIRST${tier.id.replace(/[^a-z0-9]/gi, "").slice(0, 20).toUpperCase()}`,
+      restrictions: { firstTimeTransaction: true },
+    }],
   }, { idempotencyKey: `intro-${project}-${tier.id}-${tier.introAmount}` });
-  return created?.coupon?.id || null;
+  return created?.coupon?.id || created?.id || null;
 }
 
 async function buyerHasPaid(env, email) {
@@ -278,65 +313,114 @@ export async function payStatus(env) {
   };
 }
 
-export async function handleCheckout(request, env, url) {
-  const keys = payKeys(env);
-  if (!keys) {
-    return htmlPage("Plans are not on sale", "<p>Checkout is not connected yet.</p><p><a href=\"/pricing/\">Back to pricing</a></p>", 503);
+function notOnSale(request) {
+  if (wantsHtml(request)) {
+    return htmlPage(
+      "Plans are not on sale",
+      "<p>Checkout is not connected yet. Come back when plans are on sale, or start free on this device.</p><p><a href=\"/pricing/\">Back to pricing</a></p>",
+      200,
+    );
   }
-  const tier = tierOf(url.searchParams.get("plan"));
-  if (!tier) return htmlPage("Unknown plan", "<p>That plan is not sold here.</p><p><a href=\"/pricing/\">See the plans</a></p>", 404);
-  const session = await readSession(request, env);
-  if (!session?.email) {
-    const back = `/api/pay/checkout?plan=${encodeURIComponent(tier.id)}`;
-    const start = `/api/auth/google/start?returnTo=${encodeURIComponent(back)}`;
-    if (wantsHtml(request)) return Response.redirect(new URL(start, url.origin).toString(), 302);
-    return json({ error: "sign_in_required", start }, 401);
-  }
+  return json({ error: "not_on_sale", keysBound: false }, 503);
+}
+
+async function openCheckout(env, request, tier, session) {
   const catalog = await ensureCatalog(env);
-  const productId = catalog.products[tier.id];
-  if (!productId) return htmlPage("Checkout is not ready", "<p>This plan is not ready to sell yet.</p>", 503);
+  const productId = catalog.products?.[tier.id];
+  if (!productId || !catalog.client) return null;
   const origin = originOf(request, env);
-  const returning = await buyerHasPaid(env, session.email);
+  const returning = session?.email ? await buyerHasPaid(env, session.email) : false;
+  const intro = Boolean(tier.introAmount && !returning);
   const params = {
     productId,
     currency: "USD",
     successUrl: `${origin}/pricing/?checkout=success`,
     cancelUrl: `${origin}/pricing/?checkout=cancel`,
-    buyerEmail: session.email,
     metadata: {
       shipsite_project_id: projectId(env),
       shipsite_tier_id: tier.id,
-      shipsite_amount_usd: tier.introAmount && !returning ? tier.introAmount : tier.amount,
+      shipsite_amount_usd: intro ? tier.introAmount : tier.amount,
     },
   };
-  if (tier.introAmount && !returning) {
+  if (intro) {
     const couponId = await introCouponId(catalog.client, env, tier);
     if (couponId) params.couponId = couponId;
   }
-  const created = await catalog.client.checkout.createSession(params);
-  const action = created?.checkoutUrl || created?.url;
-  if (!action) return htmlPage("Checkout is not ready", "<p>The payment page did not open. Try again from pricing.</p>", 502);
+  if (session?.email) {
+    const created = await catalog.client.checkout.authenticated.create({
+      ...params,
+      buyerIdentity: session.sub || session.email,
+      buyerEmail: session.email,
+    });
+    return created?.checkoutUrl || created?.url || null;
+  }
+  const created = await catalog.client.checkout.anonymous.create(params);
+  return created?.checkoutUrl || created?.url || null;
+}
+
+export async function handleCheckout(request, env, url) {
+  const tier = tierOf(url.searchParams.get("plan"));
+  if (!tier) return htmlPage("Unknown plan", "<p>That plan is not sold here.</p><p><a href=\"/pricing/\">See the plans</a></p>", 404);
+  const keys = payKeys(env);
+  if (!keys) return notOnSale(request);
+  const session = await readSession(request, env);
+  // A signed-out buy still opens Waffo's hosted checkout (anonymous session).
+  // A signed-in buy uses the account's identity. Either way a browser click
+  // is a redirect, never an error page.
+  let action;
+  try {
+    action = await openCheckout(env, request, tier, session);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "checkout_failed";
+    if (wantsHtml(request)) {
+      return htmlPage(
+        "Checkout did not open",
+        `<p>The payment page did not open (${detail}).</p><p><a href="/pricing/">Back to pricing</a></p>`,
+        200,
+      );
+    }
+    return json({ error: "checkout_failed", detail }, 502);
+  }
+  if (!action) {
+    if (wantsHtml(request)) {
+      return htmlPage("Checkout is not ready", "<p>This plan is not ready to sell yet.</p><p><a href=\"/pricing/\">Back to pricing</a></p>", 200);
+    }
+    return json({ error: "checkout_not_ready" }, 503);
+  }
   if (wantsHtml(request)) return Response.redirect(action, 302);
   return json({ url: action, plan: tier.id });
 }
 
 export async function handlePortal(request, env, url) {
-  const keys = payKeys(env);
-  if (!keys) return htmlPage("Billing is not connected", "<p><a href=\"/pricing/\">Back to pricing</a></p>", 503);
   const session = await readSession(request, env);
   if (!session?.email) {
     const start = `/api/auth/google/start?returnTo=${encodeURIComponent("/api/pay/portal")}`;
     if (wantsHtml(request)) return Response.redirect(new URL(start, url.origin).toString(), 302);
-    return json({ error: "sign_in_required" }, 401);
+    return json({ error: "sign_in_required", start }, 401);
   }
+  const keys = payKeys(env);
+  if (!keys) return notOnSale(request);
   const client = payClient(env);
-  const origin = originOf(request, env);
-  const link = await client.auth.createCustomerPortalLink({
-    storeId: storeIdOf(env),
-    buyerIdentity: session.sub || session.email,
-  });
-  const action = link?.portalUrl;
-  if (!action) return htmlPage("Billing portal is not ready", "<p><a href=\"/pricing/\">Back to pricing</a></p>", 502);
+  let action = null;
+  try {
+    const link = await client.auth.createCustomerPortalLink({
+      storeId: storeIdOf(env),
+      buyerIdentity: session.sub || session.email,
+    });
+    action = link?.portalUrl || link?.url || null;
+  } catch {
+    action = null;
+  }
+  if (!action) {
+    if (wantsHtml(request)) {
+      return htmlPage(
+        "Billing portal is not ready",
+        "<p>Sign in with the Google account you paid with, then open Cancel anytime again. If you already paid, the receipt is in that account's email.</p><p><a href=\"/pricing/\">Back to pricing</a></p>",
+        200,
+      );
+    }
+    return json({ error: "portal_not_ready" }, 502);
+  }
   if (wantsHtml(request)) return Response.redirect(action, 302);
   return json({ url: action });
 }
@@ -373,14 +457,20 @@ async function recordPurchase(env, { email, tierId, amountUsd, eventId, kind }) 
 
 export async function handleWebhook(request, env) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-  if (payMode(env) !== "live") return json({ error: "preview_webhook" }, 404);
-  const client = payClient(env);
-  if (!client) return json({ error: "not_configured" }, 503);
   const raw = await request.text();
   const signature = request.headers.get("x-waffo-signature") || request.headers.get("X-Waffo-Signature") || "";
+  const live = payMode(env) === "live";
+  const override = String(
+    live
+      ? (env.WAFFO_WEBHOOK_PROD_PUBLIC_KEY || env.PAYMENT_WEBHOOK_PUBLIC_KEY || "")
+      : (env.WAFFO_WEBHOOK_TEST_PUBLIC_KEY || env.PAYMENT_WEBHOOK_PUBLIC_KEY || ""),
+  ).trim();
   let event;
   try {
-    event = client.webhooks.verify(raw, signature, { environment: Environment.Prod });
+    event = verifyWebhook(raw, signature, {
+      environment: live ? "prod" : "test",
+      ...(override ? { publicKey: override } : {}),
+    });
   } catch {
     return json({ error: "bad_signature" }, 400);
   }
