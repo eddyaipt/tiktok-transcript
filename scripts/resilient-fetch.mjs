@@ -22,10 +22,11 @@ export function hostUrls(url) {
   return rewritten;
 }
 
-async function once(url) {
+async function once(url, signal) {
   const response = await undiciFetch(url, {
     dispatcher: agent,
     redirect: "follow",
+    signal,
   });
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
@@ -34,15 +35,17 @@ async function once(url) {
   return response;
 }
 
-export async function resilientFetch(url) {
+export async function resilientFetch(url, init = {}) {
   const candidates = hostUrls(url);
   let last;
   for (let attempt = 1; attempt <= 3; attempt++) {
+    if (init.signal?.aborted) throw init.signal.reason ?? Error("aborted");
     for (const candidate of candidates) {
       try {
-        return await once(candidate);
+        return await once(candidate, init.signal);
       } catch (err) {
         last = err;
+        if (init.signal?.aborted) throw err;
       }
     }
     if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));

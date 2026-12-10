@@ -19,8 +19,18 @@ type Faq = { question: string; answer: string };
 const CTA: Record<string, string> = {
   Free: "Start free on this device",
   Creator: "Get Creator",
+  "Creator yearly": "Get Creator yearly",
   Studio: "Get Studio",
+  "Studio yearly": "Get Studio yearly",
   "200 minutes": "Buy 200 minutes",
+};
+
+const CHECKOUT: Record<string, string> = {
+  Creator: "/api/pay/checkout?plan=creator",
+  "Creator yearly": "/api/pay/checkout?plan=creator_yearly",
+  Studio: "/api/pay/checkout?plan=studio",
+  "Studio yearly": "/api/pay/checkout?plan=studio_yearly",
+  "200 minutes": "/api/pay/checkout?plan=minutes_200",
 };
 
 function rich(text: string) {
@@ -148,6 +158,7 @@ function PlanCard({
   if (!item) return null;
   const shown = yearly && yearlyItem ? yearlyItem : item;
   const label = CTA[shown.title] ?? shown.title;
+  const checkout = CHECKOUT[shown.title];
   return (
     <article className={recommended ? "plan rec" : "plan"}>
       <h3>{shown.title}</h3>
@@ -155,6 +166,8 @@ function PlanCard({
       <p className="offer">{shown.body}</p>
       {href ? (
         <a className="btn" href={href}>{label}</a>
+      ) : checkout ? (
+        <a className="btn" href={checkout} data-shipsite-checkout="">{label}</a>
       ) : (
         <p className="soon">{label}</p>
       )}
