@@ -771,9 +771,9 @@
       "Paste one public TikTok URL, transcribe its spoken audio into timestamped lines, and download the result as TXT, SRT, or VTT."
     ],
     "requiresAuth": true,
-    "requiresBilling": false
+    "requiresBilling": true
   },
-  "publicSalesAllowed": false,
+  "publicSalesAllowed": true,
   "runtimePrivacy": {
     "analytics": "aggregate",
     "requiresConsent": false
@@ -836,11 +836,13 @@
   "brandLogo": "/brand/logo.svg",
   "contactEmail": "hello@tiktoktranscript.net",
   "attribution": false,
-  "freeFirstLaunch": {
-    "reason": "accounts_missing",
-    "deferred": [
-      "google_sign_in"
-    ]
+  "conversion": {
+    "proof": {
+      "usage": "live",
+      "testimonials": "live",
+      "showcase": "live",
+      "hidden_outputs": []
+    }
   },
   "analyticsTags": {
     "ga4": "G-HCP6JVX97F",

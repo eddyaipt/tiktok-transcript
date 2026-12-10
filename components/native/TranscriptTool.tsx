@@ -57,6 +57,13 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     document.documentElement.setAttribute("data-state", next);
   }
 
+  function markGotResult() {
+    document.documentElement.setAttribute("data-shipsite-funnel", "result");
+    const surface = document.querySelector("[data-capability='tiktok-transcript'][data-operation='tool-spec']");
+    surface?.setAttribute("data-shipsite-funnel", "result");
+    recordTaskComplete();
+  }
+
   function paintSuccess(text: string) {
     const slot = document.querySelector("[data-tool-output]");
     if (slot) {
@@ -79,6 +86,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     setProgress(1);
     setPhase("done");
     paintSuccess(`00:00:00\t${text}`);
+    markGotResult();
   }
 
   const urlBad = url.trim() !== "" && !isTikTokUrl(url);
@@ -160,7 +168,7 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       setStatus(ui.done);
       setProgress(1);
       mirrorState("success");
-      recordTaskComplete();
+      markGotResult();
     } catch (err) {
       // A file the browser cannot decode is not a crash: the job finished
       // and found no speech-level audio.

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import type { SiteConfig } from "@/lib/site-config";
+import { AccountArea } from "@/components/AccountArea";
 
 type ChromeProps = { config: SiteConfig; currentPath?: string };
 
@@ -31,9 +32,17 @@ export function SiteHeader({ config, currentPath }: ChromeProps) {
               {item.label}
             </a>
           ))}
+          <div className="nav-account">
+            <AccountArea layout="list" />
+          </div>
         </nav>
+        <div className="bar-account">
+          <AccountArea />
+        </div>
         <button type="button" className="menu" aria-expanded={open} aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((v) => !v)}>
-          {open ? "Close" : "Menu"}
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+            {open ? <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2" /> : <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="2" />}
+          </svg>
         </button>
       </div>
     </header>

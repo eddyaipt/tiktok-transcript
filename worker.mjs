@@ -111,6 +111,7 @@ export function cacheControlFor(pathname, status) {
 }
 
 import { authLogout, authMe, finishGoogle, startGoogle } from "./backend/google-auth.mjs";
+import { handleCheckout, handlePortal, handleWebhook, payStatus } from "./backend/waffo-pay.mjs";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -232,6 +233,43 @@ async function handleContact(request, env, url) {
   return json({ ok: true, stored: true });
 }
 
+/** Real counts and consented comments only. A missing table or a failed query is zero, never a typed number. */
+async function handleConversionProof(_request, env) {
+  const empty = { usage: { results_7d: 0 }, testimonials: [], showcase: [] };
+  if (!env.DB) return json(empty);
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  let results7d = 0;
+  try {
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM shipsite_events WHERE name = 'task_complete' AND occurred_at >= ?"
+    ).bind(since).first();
+    results7d = Number(row?.n) || 0;
+  } catch {
+    results7d = 0;
+  }
+  const testimonials = [];
+  const showcase = [];
+  try {
+    const { results } = await env.DB.prepare(
+      "SELECT props, occurred_at FROM shipsite_events WHERE name = 'output_showcase' AND occurred_at >= ? ORDER BY occurred_at DESC LIMIT 12"
+    ).bind(since).all();
+    for (const row of results || []) {
+      let props = {};
+      try { props = JSON.parse(row.props || "{}"); } catch { props = {}; }
+      if (props.consent !== true && props.consent !== "true") continue;
+      const text = typeof props.text === "string" ? props.text.trim().slice(0, 280) : "";
+      const name = typeof props.name === "string" ? props.name.trim().slice(0, 80) : "";
+      if (text && name) testimonials.push({ text, name, at: row.occurred_at });
+      if (typeof props.output_id === "string" && props.output_id) {
+        showcase.push({ output_id: props.output_id.slice(0, 80), at: row.occurred_at });
+      }
+    }
+  } catch {
+    /* no consented comments exist until someone records one */
+  }
+  return json({ usage: { results_7d: results7d }, testimonials, showcase });
+}
+
 const EVENT_RATE = new Map();
 
 function eventRateOk(ip, visit) {
@@ -282,6 +320,7 @@ async function handleSiteEvent(request, env) {
 async function api(request, env, url) {
   const path = url.pathname;
   if (path === "/api/_site/events") return handleSiteEvent(request, env);
+  if (path === "/api/conversion-proof") return handleConversionProof(request, env);
   if (path === "/api/_site/contact" || path === "/api/contact") {
     return handleContact(request, env, url);
   }
@@ -298,13 +337,10 @@ async function api(request, env, url) {
       ],
     });
   }
-  if (path === "/api/pay/status") {
-    const key = env.PAYMENT_SECRET_KEY || env.STRIPE_SECRET_KEY || "";
-    return json({ keysBound: Boolean(key), mode: String(key).startsWith("sk_live_") || String(key).startsWith("rk_live_") ? "live" : "test", project: env.SHIPSITE_PROJECT_ID ?? null, products: [] });
-  }
-  if (path === "/api/pay/checkout") {
-    return new Response("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Plans are not on sale</title></head><body><main><h1>Plans are not on sale yet</h1><p>The free transcript on your device is available now. Paid plans open when checkout is connected.</p><p><a href=\"/\">Back to the transcript tool</a></p></main></body></html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
-  }
+  if (path === "/api/pay/status") return json(await payStatus(env));
+  if (path === "/api/pay/checkout") return handleCheckout(request, env, url);
+  if (path === "/api/pay/webhook") return handleWebhook(request, env);
+  if (path === "/api/pay/portal") return handlePortal(request, env, url);
   if (path === "/api/transcript/cloud" && request.method === "POST") {
     return handleCloud(request, env);
   }

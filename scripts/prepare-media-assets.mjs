@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile, mkdir, readdir, lstat, realpath, rename, unlink } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import ts from 'typescript';
 import manifest from './media-runtime/manifest.json' with { type: 'json' };
 import { resilientFetch } from './resilient-fetch.mjs';
@@ -57,6 +57,52 @@ async function writeOwned(root, path, bytes) {
   try { await rename(temporary, path); } finally { await unlink(temporary).catch(() => {}); }
 }
 
+async function readRegular(path) {
+  const info = await lstat(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+  if (!info || !info.isFile() || info.isSymbolicLink()) return null;
+  return readFile(path);
+}
+
+/** Rebuild a pinned resource from files already in public/ so a build does not re-download it. */
+async function seedCacheFromPublic(output, cache, resources) {
+  let seeded = 0;
+  for (const entry of resources) {
+    const cached = join(cache, entry.sha256);
+    const hit = await lstat(cached).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+    if (hit?.isFile() && !hit.isSymbolicLink() && hit.size === entry.bytes) continue;
+    let bytes = null;
+    if (entry.transform === 'model-parts') {
+      const chunks = [];
+      for (let index = 0; ; index++) {
+        const gz = await readRegular(join(output, `models/parts/${entry.sha256}-${index}.bin.gz`));
+        const raw = gz ? null : await readRegular(join(output, `models/parts/${entry.sha256}-${index}.bin`));
+        if (!gz && !raw) break;
+        chunks.push(gz ? gunzipSync(gz) : raw);
+      }
+      if (chunks.length) bytes = Buffer.concat(chunks);
+    } else {
+      const raw = await readRegular(join(output, entry.path));
+      const gz = raw ? null : await readRegular(join(output, `${entry.path}.gz`));
+      bytes = raw ?? (gz ? gunzipSync(gz) : null);
+    }
+    if (bytes && bytes.length === entry.bytes && hash(bytes) === entry.sha256) {
+      await writeOwned(cache, cached, bytes);
+      seeded++;
+    }
+  }
+  if (seeded) console.log(`Media runtime: seeded ${seeded} pinned assets from public/`);
+}
+
+function fetchWithDeadline(fetcher, entry) {
+  const ms = 45_000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return Promise.race([
+    fetcher(entry.url, { credentials: 'omit', signal: controller.signal }),
+    new Promise((_, reject) => setTimeout(() => reject(Error(`Media resource timed out: ${entry.path}`)), ms)),
+  ]).finally(() => clearTimeout(timer));
+}
+
 export async function verifiedResource(entry, cache, fetcher = fetch) {
   const cached = join(cache, entry.sha256);
   const info = await lstat(cached).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
@@ -65,7 +111,7 @@ export async function verifiedResource(entry, cache, fetcher = fetch) {
     const bytes = await readFile(cached);
     if (hash(bytes) === entry.sha256) return bytes;
   }
-  const response = await fetcher(entry.url, { credentials: 'omit' });
+  const response = await fetchWithDeadline(fetcher, entry);
   if (!response.ok || !response.body) throw Error(`Media resource unavailable: ${entry.path}`);
   const length = response.headers.get('content-length');
   // fetch decompresses the body, while Content-Length can describe gzip/br bytes.
@@ -96,6 +142,7 @@ export async function prepareMediaAssets(project = process.cwd(), fetcher = fetc
   const output = join(root, 'public', '__shipsite', 'media');
   const cache = join(root, '.cache', 'shipsite-media');
   await ownedDirectory(root, output); await ownedDirectory(root, cache);
+  await seedCacheFromPublic(output, cache, manifest.resources);
   const ready = join(output, 'ready.json');
   const readyInfo = await lstat(ready).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
   if (readyInfo?.isSymbolicLink()) throw Error('Media readiness file must not be a symlink');

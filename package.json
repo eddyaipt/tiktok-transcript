@@ -20,6 +20,8 @@
     "@ffmpeg/ffmpeg": "0.12.15",
     "@ffmpeg/util": "0.12.2",
     "@opennextjs/cloudflare": "1.20.16",
+    "@waffo/pancake-ts": "^0.30.0",
+    "@waffo/waffo-node": "^3.4.0",
     "@xenova/transformers": "^2.17.2",
     "fflate": "0.8.3",
     "mediabunny": "^1.31.0",
