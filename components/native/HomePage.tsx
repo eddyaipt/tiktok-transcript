@@ -5,7 +5,7 @@ import { uiStringsFor } from "@/lib/ui-strings";
 import type { SiteConfig } from "@/lib/site-config";
 import home from "@/content/home.json";
 import { SiteHeader, SiteFooter } from "@/components/site/SiteChrome";
-import { ToolFrame } from "@/components/Layout";
+import { Cards, HeroTool, Points, Section, ToolFrame } from "@/components/Layout";
 import { EventReporter } from "@/components/site/EventReporter";
 import { TranscriptTool } from "./TranscriptTool";
 
@@ -30,6 +30,13 @@ function rich(text: string) {
   });
 }
 
+/** The same clock shape lib/media-transcription writes, shown so the guide matches a real download. */
+const SAMPLE_TXT = "00:00:01.200\tHello, this is the spoken line.\n00:00:04.800\tThe next line starts when speech moves on.";
+const SAMPLE_SRT =
+  "1\n00:00:01,200 --> 00:00:04,200\nHello, this is the spoken line.\n\n2\n00:00:04,800 --> 00:00:08,100\nThe next line starts when speech moves on.\n";
+const SAMPLE_VTT =
+  "WEBVTT\n\n1\n00:00:01.200 --> 00:00:04.200\nHello, this is the spoken line.\n\n2\n00:00:04.800 --> 00:00:08.100\nThe next line starts when speech moves on.\n";
+
 export function HomePage({ config }: { config: SiteConfig }) {
   const t = uiStringsFor(config.language || "en");
   const sections = (home.sections ?? []) as Section[];
@@ -43,19 +50,18 @@ export function HomePage({ config }: { config: SiteConfig }) {
       <EventReporter />
       <SiteHeader config={config} currentPath="/" />
       <main id="main">
-        <section
-          className="hero"
-          data-capability="tiktok-transcript"
-          data-operation="tool-spec"
-          data-state="idle"
+        <HeroTool
+          id="tool"
+          title={home.h1}
+          lead={home.heroText}
         >
-          <div className="wrap">
-            <h1>{home.h1}</h1>
-            <p className="lede">{home.heroText}</p>
-            <p className="updated">
-              <time dateTime={home.dateModified}>Last updated December 9, 2026</time>
-            </p>
-            <ToolFrame id="tiktok-transcript" label={home.h1} state={toolState} error={toolError}>
+          <div data-capability="tiktok-transcript" data-operation="tool-spec">
+            <ToolFrame
+              id="tiktok-transcript"
+              label={home.h1}
+              state={toolState}
+              error={toolError}
+            >
               <TranscriptTool
                 ui={t}
                 onToolState={(state, error) => {
@@ -65,51 +71,70 @@ export function HomePage({ config }: { config: SiteConfig }) {
               />
             </ToolFrame>
           </div>
-        </section>
+        </HeroTool>
+        <p className="updated">
+          <time dateTime={home.dateModified}>Last updated December 9, 2026</time>
+        </p>
         {sections.map((section) => (
-          <section key={section.id} id={section.id} className="band" aria-labelledby={`${section.id}-h`}>
-            <div className="wrap">
-              <h2 id={`${section.id}-h`}>{section.title}</h2>
-              <p>{rich(section.body)}</p>
-              {section.steps ? (
-                <ol className="steps">
-                  {section.steps.map((step) => (
-                    <li key={step.title}>
-                      <strong>{step.title}</strong>
-                      <span>{rich(step.body)}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : null}
-              {section.items ? (
-                <ul className="cards">
-                  {section.items.map((item) => (
-                    <li key={item.title}>
-                      <strong>{item.title}</strong>
-                      <span>{rich(item.body)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          </section>
+          <Section
+            key={section.id}
+            id={section.id}
+            title={section.title}
+            lead={section.body}
+            band
+            aside={
+              section.id === "export" ? (
+                <div className="export-samples" role="region" aria-label="Sample export files">
+                  <figure>
+                    <figcaption>TXT</figcaption>
+                    <pre>{SAMPLE_TXT}</pre>
+                  </figure>
+                  <figure>
+                    <figcaption>SRT</figcaption>
+                    <pre>{SAMPLE_SRT}</pre>
+                  </figure>
+                  <figure>
+                    <figcaption>VTT</figcaption>
+                    <pre>{SAMPLE_VTT}</pre>
+                  </figure>
+                </div>
+              ) : undefined
+            }
+          >
+            {section.steps ? (
+              <Points
+                ordered
+                items={section.steps.map((step) => ({
+                  title: step.title,
+                  text: rich(step.body),
+                }))}
+              />
+            ) : null}
+            {section.items ? (
+              <Cards>
+                {section.items.map((item) => (
+                  <article key={item.title} className="card">
+                    <h3>{item.title}</h3>
+                    <p>{rich(item.body)}</p>
+                  </article>
+                ))}
+              </Cards>
+            ) : null}
+          </Section>
         ))}
-        <section className="band" aria-labelledby="faq-h">
-          <div className="wrap">
-            <h2 id="faq-h">Questions</h2>
-            <div className="faq">
-              {(home.faq ?? []).map((item) => (
-                <details key={item.question}>
-                  <summary>{item.question}</summary>
-                  <p>{rich(item.answer)}</p>
-                </details>
-              ))}
-            </div>
-            <p className="end">
-              <a href="#tool">{t.toolTranscribe}</a>
-            </p>
+        <Section id="faq" title="Questions" band>
+          <div className="faq">
+            {(home.faq ?? []).map((item) => (
+              <details key={item.question}>
+                <summary>{item.question}</summary>
+                <p>{rich(item.answer)}</p>
+              </details>
+            ))}
           </div>
-        </section>
+          <p className="end">
+            <a href="#tool">{t.toolTranscribe}</a>
+          </p>
+        </Section>
       </main>
       <SiteFooter config={config} />
     </>

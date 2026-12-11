@@ -159,7 +159,7 @@ img { max-width: 100%; }
 	.plan .offer { font-size: 1.05rem; max-width: 65ch; }
 	.plan-grid.yearly-grid { margin-top: 1rem; }
 	.page-lead, .band .wrap > p, .faq p { max-width: 65ch; }
-.plan .soon { color: var(--text-muted); }
+.plan .entry { margin: 0; color: var(--text-muted); font-size: 0.95rem; }
 .plan h4 { margin: 0; font-size: 1rem; font-weight: 650; }
 .band#comparison p, .band#faq p, .page-lead .lede, .faq p { max-width: 62ch; }
 .plan ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.35rem; }
@@ -202,6 +202,10 @@ thead th { color: var(--accent); }
 .steps strong, .cards strong { display: block; margin-bottom: 0.25rem; }
 .faq details { background: var(--surface); border-radius: 12px; padding: 0.7rem 1rem; margin: 0.5rem 0; }
 .faq summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.export-samples { display: grid; gap: 0.75rem; }
+.export-samples figure { margin: 0; background: var(--surface); border-radius: 12px; padding: 0.75rem 0.9rem; }
+.export-samples figcaption { font-weight: 650; color: var(--accent); margin-bottom: 0.35rem; }
+.export-samples pre { margin: 0; white-space: pre-wrap; font-size: 0.85rem; line-height: 1.45; max-width: 42ch; }
 .end { margin-top: 1.25rem; }
 .page-lead { padding: 1.5rem 0 0.5rem; }
 .page-lead h1 { margin: 0 0 0.5rem; }
