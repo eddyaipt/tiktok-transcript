@@ -257,7 +257,7 @@ img { max-width: 100%; }
 	  border-radius: 10px;
 	  padding: 0.5rem 0.85rem;
 	}
-	.result { position: relative; }
+	.result { position: relative; padding-top: 1.35rem; }
 	.result-close {
 	  position: absolute;
 	  top: 0;
@@ -377,6 +377,7 @@ thead th { color: var(--accent); }
 .or-badge { margin: 0; align-self: center; justify-self: center; width: 2.4rem; height: 2.4rem; border-radius: 999px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .file-pill { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin: 0; }
 .file-pill button, .entry-actions button, .speeds button, .seg button, button.quiet { min-height: 44px; cursor: pointer; }
+.entry-actions button { padding: 0 0.75rem; }
 	.speeds { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 	.speeds button { padding: 0 0.7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 	.speeds button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }

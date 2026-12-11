@@ -455,6 +455,8 @@ export function TranscriptTool({
       finishNoSpeech(clip);
       return;
     }
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    setMediaUrl(URL.createObjectURL(clip));
     cancelRef.current = false;
     setPhase("working");
     mirrorState("working");
@@ -472,8 +474,6 @@ export function TranscriptTool({
         finishNoSpeech(clip);
         return;
       }
-      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
-      setMediaUrl(URL.createObjectURL(clip));
       setLines(result);
       setActive(0);
       setPhase("done");
@@ -481,9 +481,18 @@ export function TranscriptTool({
       setProgress(1);
       mirrorState("success");
     } catch (err) {
-      // A file the browser cannot decode is not a crash: the job finished
-      // and found no speech-level audio.
-      finishNoSpeech(clip);
+      console.error("Local transcription failed:", err);
+      const message = err instanceof Error && err.message ? err.message : ui.noSpeech;
+      setPhase("error");
+      setStatus(message);
+      setProgress(0);
+      const slot = document.querySelector("[data-tool-output]");
+      if (slot) {
+        slot.removeAttribute("hidden");
+        slot.textContent = message;
+        slot.setAttribute("data-state", "error");
+      }
+      mirrorState("error");
     }
   }
 
