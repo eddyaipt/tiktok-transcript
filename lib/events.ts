@@ -1,6 +1,7 @@
 "use client";
 
 import siteConfig from "./site-config.json";
+import { track } from "./shipsite-events";
 
 type EventProps = Record<string, string | number | boolean | null>;
 
@@ -90,61 +91,29 @@ function hex16(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** The visit id the page sends as sid. 16 hex, reused for the visit so task_complete and export join the same row the visit started. */
-const SID_KEY = "shipsite_sid";
-function visitId(): string {
-  try {
-    const stored = sessionStorage.getItem(SID_KEY) ?? "";
-    if (/^[0-9a-f]{16}$/i.test(stored)) return stored;
-    const next = hex16();
-    sessionStorage.setItem(SID_KEY, next);
-    return next;
-  } catch {
-    return hex16();
-  }
-}
-
 function pagePath(): string {
   const path = window.location.pathname || "/";
   return path.endsWith("/") ? path : `${path}/`;
 }
 
-/** One helper for every recorded moment. Aggregate mode stores no visit id. */
+/**
+ * One helper for every recorded moment. The measurement kit (lib/shipsite-events.ts)
+ * is that helper: it pushes the in-page record, forwards to the tags analyticsTags
+ * names, and posts to /api/_site/events. Aggregate mode stores no visit id, so this
+ * never writes a cookie, sessionStorage or localStorage.
+ */
 export function recordEvent(name: string, props: EventProps = {}): void {
   if (typeof window === "undefined") return;
   if (!installed) {
     installed = true;
     installAnalyticsTags();
   }
-  const path = pagePath();
-  const entry: Queued = { name, path, props, at: new Date().toISOString() };
-  const queue = (window.__shipsiteEvents = window.__shipsiteEvents ?? []);
-  queue.push(entry);
-  if (productionPage()) {
-    try {
-      window.gtag?.("event", name, props);
-    } catch {
-      /* a vendor failure never blocks the record */
-    }
-    try {
-      const plausible = (window as Window & { plausible?: (event: string, options?: { props: EventProps }) => void }).plausible;
-      plausible?.(name, { props });
-    } catch {
-      /* ignore */
-    }
-    try {
-      const clarity = (window as Window & { clarity?: (command: string, ...args: string[]) => void }).clarity;
-      clarity?.("event", name);
-      clarity?.("set", "funnel_step", name);
-    } catch {
-      /* ignore */
-    }
+  const sent: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(props)) {
+    if (value === null || value === undefined) continue;
+    sent[key] = value;
   }
-  const body = { name, path, props, sid: visitId() };
-  const blob = new Blob([JSON.stringify(body)], { type: "application/json" });
-  if (typeof navigator.sendBeacon === "function" && navigator.sendBeacon("/api/_site/events", blob)) return;
-  const sent = fetch("/api/_site/events", { method: "POST", body: blob, keepalive: true });
-  void sent.then((response) => response.body?.cancel()).catch(() => undefined);
+  track(name, sent);
 }
 
 export function recordTaskStart(): void {

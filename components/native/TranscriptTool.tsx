@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PaywallMoments } from "@/components/Paywall";
-import { recordExport, recordTaskComplete, recordTaskError, recordTaskStart } from "@/lib/events";
+import { recordExport } from "@/lib/events";
 import { formatBody, isTikTokUrl, linkSeconds, pad, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
 
 /**
@@ -30,7 +30,14 @@ type Ui = Record<string, string>;
 
 type Phase = "empty" | "ready" | "working" | "done" | "error";
 
-export function TranscriptTool({ ui }: { ui: Ui }) {
+export function TranscriptTool({
+  ui,
+  onToolState,
+}: {
+  ui: Ui;
+  /** The kit reads ToolFrame's state prop. This is that prop, never a page-load post. */
+  onToolState?: (state: "idle" | "working" | "success" | "error", error?: string) => void;
+}) {
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<Phase>("empty");
@@ -57,7 +64,14 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     const surface = document.querySelector("[data-capability='tiktok-transcript'][data-operation='tool-spec']");
     surface?.setAttribute("data-state", next);
     document.documentElement.setAttribute("data-state", next);
-    document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", next);
+    // The kit watches ToolFrame's React state. A result that lands in the same
+    // turn as the start still has to pass through working first, or it never counts.
+    if (next === "success" || next === "error") {
+      onToolState?.("working");
+      window.setTimeout(() => onToolState?.(next), 0);
+    } else {
+      onToolState?.(next);
+    }
   }
 
   function stampSurface(next: "success" | "error", event: { currentTarget: HTMLElement }) {
@@ -121,7 +135,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
     phase === "working" ? ui.working : ready ? ui.transcribe : ui.toolNeedLink;
 
   async function transcribeFromLink(typed: string) {
-    recordTaskStart();
     setPhase("working");
     mirrorState("working");
     setLines([]);
@@ -154,7 +167,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
           setPhase("error");
           setStatus(ui.noSpeech);
           mirrorState("error");
-          recordTaskError("no_speech");
           return;
         }
         if (mediaUrl) URL.revokeObjectURL(mediaUrl);
@@ -165,7 +177,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
         setStatus(ui.done);
         setProgress(1);
         paintSuccess(formatBody(spoken, "txt"));
-        recordTaskComplete();
         return;
       }
       if (!res.ok || !got.length) {
@@ -180,7 +191,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
           slot.setAttribute("data-state", "error");
         }
         mirrorState("error");
-        recordTaskError(data.error || "link");
         return;
       }
       setLines(got);
@@ -189,12 +199,10 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       setStatus(ui.done);
       setProgress(1);
       paintSuccess(formatBody(got, "txt"));
-      recordTaskComplete();
     } catch {
       setPhase("error");
       setStatus(ui.noSpeech);
       mirrorState("error");
-      recordTaskError("link");
     }
   }
 
@@ -248,10 +256,8 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       await transcribeFromLink(typed);
       return;
     }
-    recordTaskStart();
     if (await fileHasNoMedia(clip)) {
       finishNoSpeech(clip);
-      recordTaskComplete();
       return;
     }
     setPhase("working");
@@ -266,7 +272,6 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       });
       if (!result.length) {
         finishNoSpeech(clip);
-        recordTaskComplete();
         return;
       }
       if (mediaUrl) URL.revokeObjectURL(mediaUrl);
@@ -277,12 +282,10 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
       setStatus(ui.done);
       setProgress(1);
       mirrorState("success");
-      recordTaskComplete();
     } catch (err) {
       // A file the browser cannot decode is not a crash: the job finished
       // and found no speech-level audio.
       finishNoSpeech(clip);
-      recordTaskComplete();
     }
   }
 
@@ -480,12 +483,9 @@ export function TranscriptTool({ ui }: { ui: Ui }) {
             if (statusEl) statusEl.textContent = text;
             surface?.setAttribute("data-state", "success");
             document.documentElement.setAttribute("data-state", "success");
-            document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "working");
-            window.setTimeout(() => {
-              document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "success");
-            }, 0);
+            onToolState?.("working");
+            window.setTimeout(() => onToolState?.("success"), 0);
             finishNoSpeech(clip);
-            recordTaskComplete();
             return;
           }
           void start();

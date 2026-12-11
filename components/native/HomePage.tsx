@@ -1,7 +1,11 @@
+"use client";
+
+import { useState } from "react";
 import { uiStringsFor } from "@/lib/ui-strings";
 import type { SiteConfig } from "@/lib/site-config";
 import home from "@/content/home.json";
 import { SiteHeader, SiteFooter } from "@/components/site/SiteChrome";
+import { ToolFrame } from "@/components/Layout";
 import { EventReporter } from "@/components/site/EventReporter";
 import { TranscriptTool } from "./TranscriptTool";
 
@@ -29,6 +33,8 @@ function rich(text: string) {
 export function HomePage({ config }: { config: SiteConfig }) {
   const t = uiStringsFor(config.language || "en");
   const sections = (home.sections ?? []) as Section[];
+  const [toolState, setToolState] = useState<"idle" | "working" | "success" | "error">("idle");
+  const [toolError, setToolError] = useState<string | undefined>();
   return (
     <>
       <a className="skip" href="#tool">
@@ -49,7 +55,15 @@ export function HomePage({ config }: { config: SiteConfig }) {
             <p className="updated">
               <time dateTime={home.dateModified}>Last updated December 9, 2026</time>
             </p>
-            <TranscriptTool ui={t} />
+            <ToolFrame id="tiktok-transcript" label={home.h1} state={toolState} error={toolError}>
+              <TranscriptTool
+                ui={t}
+                onToolState={(state, error) => {
+                  setToolState(state);
+                  setToolError(error);
+                }}
+              />
+            </ToolFrame>
           </div>
         </section>
         {sections.map((section) => (
