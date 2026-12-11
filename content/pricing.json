@@ -12,31 +12,31 @@
       "primary": false
     },
     {
-      "label": "Get Creator",
+      "label": "Get Creator — $9/month",
       "href": "/pricing/",
       "primary": true,
       "action": "none"
     },
     {
-      "label": "Get Creator yearly",
+      "label": "Get Creator — $9/month",
       "href": "/pricing/",
       "primary": false,
       "action": "none"
     },
     {
-      "label": "Get Studio",
+      "label": "Get Creator — $9/month",
       "href": "/pricing/",
       "primary": false,
       "action": "none"
     },
     {
-      "label": "Get Studio yearly",
+      "label": "Get Creator — $9/month",
       "href": "/pricing/",
       "primary": false,
       "action": "none"
     },
     {
-      "label": "Buy 200 minutes",
+      "label": "Get Creator — $9/month",
       "href": "/pricing/",
       "primary": false,
       "action": "none"
@@ -50,7 +50,7 @@
       "items": [
         {
           "title": "Free",
-          "body": "For a first public video. $0. No sign-up and no count."
+          "body": "For a first public video. $0. No sign-up. 15 transcripts a month on this device, each up to 3 minutes."
         },
         {
           "title": "Creator",
