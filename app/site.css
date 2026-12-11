@@ -96,6 +96,8 @@ img { max-width: 100%; }
   border: 0; font: inherit; font-weight: 650; cursor: pointer; text-decoration: none;
 }
 .btn.primary, button.primary, .tool .primary { background: var(--accent); color: var(--on-accent); }
+/* The tool body is a one-column grid, so a primary button stretches to the tool's full width and reads as a banner. Pin it to its label. */
+.tool button.primary { width: fit-content; max-width: 100%; justify-self: start; }
 .btn.primary:hover, .tool .primary:hover { background: #eef7a0; }
 .btn.primary:active, .tool .primary:active { background: #c9d84e; }
 .tool .primary[aria-disabled="true"] { background: #8a9458; color: #1b2420; }
