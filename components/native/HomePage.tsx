@@ -77,9 +77,11 @@ export function HomePage({ config }: { config: SiteConfig }) {
             </ToolFrame>
           </div>
         </section>
-        <p className="updated">
-          <time dateTime={home.dateModified}>Last updated December 9, 2026</time>
-        </p>
+        <div className="ss-container">
+          <p className="updated">
+            <time dateTime={home.dateModified}>Last updated December 9, 2026</time>
+          </p>
+        </div>
         {sections.map((section) => (
           <Section
             key={section.id}
