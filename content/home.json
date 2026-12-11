@@ -3,7 +3,7 @@
   "description": "Paste a public TikTok link and get a TikTok transcript with timestamps. Free on your device, no sign-up. Download TXT, SRT, or VTT.",
   "h1": "TikTok transcript from a public link",
   "dateModified": "2026-12-09",
-  "heroText": "Paste one public TikTok link and get the spoken words back as timestamped lines you can download. The free TikTok transcript runs on your own device, with no sign-up and no count, and that file is never uploaded. A paid plan is the faster cloud path when a clip is long or you want a cleaner result.",
+  "heroText": "Paste one public TikTok link and get the spoken words back as timestamped lines you can download. This is not a TikTok official tool.",
   "ctas": [
     {
       "label": "Transcribe this link",
@@ -20,7 +20,7 @@
     {
       "id": "answer",
       "title": "What you get back",
-      "body": "A TikTok transcript here is the spoken audio of one public video, written as lines with timestamps, ready for notes or an editor. Tiktok Transcript is an independent site run by its owner, not affiliated with TikTok or ByteDance.",
+      "body": "A TikTok transcript here is the spoken audio of one public video, written as lines with timestamps, ready for notes or an editor. Tiktok Transcript is an independent site run by its owner, not a TikTok official tool, and not affiliated with TikTok or ByteDance.",
       "items": [
         {
           "title": "Public video only",
@@ -71,6 +71,25 @@
         {
           "title": "VTT",
           "body": "A web caption file. Use it when the player or the page expects VTT rather than SRT."
+        }
+      ]
+    },
+    {
+      "id": "export",
+      "title": "How to export TXT, SRT and VTT",
+      "body": "After the lines appear, three buttons sit on the result. Each one downloads the same spoken words. Only the file shape changes. Pick the shape your notes or editor already open.",
+      "steps": [
+        {
+          "title": "Download TXT",
+          "body": "Plain lines. Each line is a clock stamp, a tab, then the words. Open it in any notes app when you only need the spoken words and their times."
+        },
+        {
+          "title": "Download SRT",
+          "body": "Numbered cues for editors that import SubRip. The times use a comma before the milliseconds, written as start, arrow, end, then the line."
+        },
+        {
+          "title": "Download VTT",
+          "body": "The same cues with a WEBVTT header. The times use a dot before the milliseconds. Use this when the player or page expects WebVTT."
         }
       ]
     },
