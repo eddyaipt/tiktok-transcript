@@ -1,9 +1,9 @@
 {
   "title": "Tiktok Transcript: free TikTok transcript from a public link",
-  "description": "Paste a public TikTok link and get a TikTok transcript with timestamps. Free on your device, no sign-up. Download TXT, SRT, or VTT.",
+  "description": "Paste a public TikTok link and copy the spoken words as plain text. Free on your device, no sign-up. Timestamps stay optional; download TXT, SRT, or VTT.",
   "h1": "TikTok transcript from a public link",
   "dateModified": "2026-12-09",
-  "heroText": "Paste one public TikTok link and get the spoken words back as timestamped lines you can download. This is not a TikTok official tool.",
+  "heroText": "Paste one public TikTok link and copy the spoken words as plain text, with no timestamps in the way. Timestamped lines stay available when you need them. This is not a TikTok official tool.",
   "ctas": [
     {
       "label": "Transcribe this link",
@@ -20,15 +20,15 @@
     {
       "id": "answer",
       "title": "What you get back",
-      "body": "A TikTok transcript here is the spoken audio of one public video, written as lines with timestamps, ready for notes or an editor. Tiktok Transcript is an independent site run by its owner, not a TikTok official tool, and not affiliated with TikTok or ByteDance.",
+      "body": "A TikTok transcript here is the spoken audio of one public video, written as plain text you can select and copy, ready for notes, a script, or a caption. Timestamps stay on a separate view when an editor needs them. Tiktok Transcript is an independent site run by its owner, not a TikTok official tool, and not affiliated with TikTok or ByteDance.",
       "items": [
         {
           "title": "Public video only",
           "body": "Paste a link you have the right to process. Login walls, private posts, and anything behind a paywall are refused."
         },
         {
-          "title": "Timestamps on every line",
-          "body": "Each line carries a start time, so you can jump to a sentence in an editor instead of scrubbing the clip."
+          "title": "Plain text, ready to copy",
+          "body": "The spoken words sit in one box with no clock stamps. Select them, or use Copy plain text, and paste into notes or a script."
         },
         {
           "title": "Three files, one result",
@@ -39,7 +39,7 @@
     {
       "id": "how-it-works",
       "title": "How a transcript is made",
-      "body": "You paste a link. The page reads the public video's spoken audio and returns timestamped lines. Nothing about the method asks you to pick a control first.",
+      "body": "You paste a link. The page reads the public video's spoken audio and returns the words as plain text you can copy. Nothing about the method asks you to pick a control first.",
       "steps": [
         {
           "title": "Paste a link",
@@ -51,7 +51,7 @@
         },
         {
           "title": "Take the file",
-          "body": "Save TXT for notes, SRT for most editors, or VTT for web players. The result is a machine draft, so read it through before you use it."
+          "body": "Copy the plain text, or save TXT for notes, SRT for most editors, or VTT for web players. The result is a machine draft, so read it through before you use it."
         }
       ]
     },
@@ -62,7 +62,7 @@
       "items": [
         {
           "title": "TXT",
-          "body": "Plain lines with timestamps, for notes, quotes, and a script you will rewrite by hand."
+          "body": "Plain lines of the spoken words, with no timestamps, for notes, quotes, and a script you will rewrite by hand."
         },
         {
           "title": "SRT",
@@ -81,7 +81,7 @@
       "steps": [
         {
           "title": "Download TXT",
-          "body": "Plain lines. Each line is a clock stamp, a tab, then the words. Open it in any notes app when you only need the spoken words and their times."
+          "body": "Plain lines of the spoken words, with no clock stamp. Open it in any notes app, or use Copy plain text on the result so you never leave the page."
         },
         {
           "title": "Download SRT",
@@ -167,7 +167,7 @@
           "price": "0",
           "priceCurrency": "USD"
         },
-        "description": "Paste one public TikTok URL, transcribe its spoken audio into timestamped lines, and download the result as TXT, SRT, or VTT."
+        "description": "Paste one public TikTok URL, copy the spoken words as plain text, and download the same transcript as TXT, SRT, or VTT."
       },
       {
         "@type": "FAQPage",

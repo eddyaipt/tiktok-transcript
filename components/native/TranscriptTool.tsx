@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PaywallMoments } from "@/components/Paywall";
 import { recordExport, recordTaskComplete, recordTaskError, recordTaskStart } from "@/lib/events";
-import { formatBody, isTikTokUrl, linkSeconds, pad, sentencesOf, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
+import { formatBody, isTikTokUrl, linkSeconds, pad, plainTextOf, sentencesOf, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
 
 /**
  * ftyp-only stubs and other clips with no media data cannot hold speech.
@@ -496,7 +496,7 @@ export function TranscriptTool({
   }
 
   async function copyText(text?: string) {
-    const body = text ?? formatBody(lines, "txt");
+    const body = text ?? plainText;
     if (!body) return;
     try {
       await navigator.clipboard.writeText(body);
@@ -551,6 +551,7 @@ export function TranscriptTool({
   }
 
   const spoken = useMemo(() => sentencesOf(lines), [lines]);
+  const plainText = useMemo(() => plainTextOf(lines), [lines]);
   const chapters = useMemo(() => chaptersOf(lines), [lines]);
   const points = useMemo(() => keyPoints(lines), [lines]);
   const needle = query.trim().toLowerCase();
@@ -760,6 +761,20 @@ export function TranscriptTool({
         {showResult ? (
           <>
           <button type="button" className="result-close" aria-label="Close result" onClick={reset}>×</button>
+          <section className="plain-copy" aria-label="Spoken words as plain text">
+            <div className="plain-copy-head">
+              <h2>Plain text you can copy</h2>
+              <button type="button" className="primary" onClick={() => void copyText(plainText)}>Copy plain text</button>
+            </div>
+            <textarea
+              className="plain-text"
+              readOnly
+              value={plainText}
+              aria-label="Spoken words, plain text, no timestamps"
+              rows={Math.min(12, Math.max(4, spoken.length * 2))}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          </section>
           <div className="result-toolbar">
             <div className="seg" role="tablist" aria-label="Result views">
               {(["transcript", "subtitles", "chapters", "summary"] as Tab[]).map((id) => (
@@ -779,7 +794,6 @@ export function TranscriptTool({
               <button type="button" data-download="txt" data-shipsite-export="txt" onClick={() => download("txt")}>{ui.downloadTxt}</button>
               <button type="button" data-download="srt" data-shipsite-export="srt" onClick={() => download("srt")}>{ui.downloadSrt}</button>
               <button type="button" data-download="vtt" data-shipsite-export="vtt" onClick={() => download("vtt")}>{ui.downloadVtt}</button>
-              <button type="button" className="quiet" onClick={() => void copyText()}>Copy all</button>
               <button type="button" className="quiet" onClick={reset}>{ui.reset}</button>
             </div>
           </div>
@@ -806,7 +820,7 @@ export function TranscriptTool({
                     <article key={`${p.start}-${i}`} className="para sentence">
                       <div className="cue-top">
                         <button type="button" className="stamp" onClick={() => seekTo(p.start)}>{clock(p.start)}</button>
-                        <button type="button" className="quiet" onClick={() => void copyText(`${clock(p.start)} ${p.text}`)}>Copy</button>
+                        <button type="button" className="quiet" onClick={() => void copyText(p.text)}>Copy</button>
                       </div>
                       <p
                         contentEditable

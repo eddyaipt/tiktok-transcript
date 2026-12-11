@@ -83,8 +83,13 @@ export function stamp(sec: number, comma: boolean): string {
   return `${pad(h, 2)}:${pad(m, 2)}:${pad(s, 2)}${comma ? "," : "."}${pad(ms, 3)}`;
 }
 
+/** Spoken words only, one sentence per paragraph, no clock stamps. */
+export function plainTextOf(lines: TranscriptLine[]): string {
+  return sentencesOf(lines).map((ln) => ln.text.trim()).filter(Boolean).join("\n\n");
+}
+
 export function formatBody(lines: TranscriptLine[], fmt: "txt" | "srt" | "vtt"): string {
-  if (fmt === "txt") return lines.map((ln) => `${stamp(ln.start, false)}\t${ln.text}`).join("\n") + "\n";
+  if (fmt === "txt") return plainTextOf(lines) + (lines.length ? "\n" : "");
   if (fmt === "vtt") {
     const body = lines
       .map((ln, i) => `${i + 1}\n${stamp(ln.start, false)} --> ${stamp(ln.end, false)}\n${ln.text}`)

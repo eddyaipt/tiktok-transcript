@@ -21,5 +21,6 @@ _(none yet)_
 _(none yet)_
 
 ## Lessons
+- 2026-12-11 · First-screen extras beside Transcribe link (Paste, Try sample TikTok, Transcribe local file) are button.quiet: underlined text, no fill or border, min-height 44px and about 16px side padding. Only Transcribe link stays t — why: Post-launch re-check at 390 and 1440 treated two solid accents as too many, and quiet buttons with 1px padding or no underline as unreadable text. The shared quiet rule is what both widths use. (from run_09329396-77f)
 - 2026-12-11 · The tool body is a one-column grid, so a primary button stretches to the tool width unless .tool button.primary is width: fit-content with justify-self: start. — why: At 1440px the not-ready “Paste a public TikTok link” control spanned about 1082px and read as a banner. Pinning it to the label left it a 270px button. (from run_1a9ef4d2-a25)
 - 2026-12-08 · Tiktok Transcript 的首屏是深青场上的字幕条卡片，时间码列是签名；黄绿 #e2f26b 只给主按钮和当前行，不要改成白底营销标题。 — why: 竞品首屏都是大标题压空表单；本站赢在结果条本身就是工具。 (from run_f1b4d7b1-508-design)
