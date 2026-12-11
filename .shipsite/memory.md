@@ -14,6 +14,7 @@ _(none yet)_
 _(none yet)_
 
 ## Product decisions
+- 2026-12-11 · A TikTok transcript’s primary result is copyable plain text of the spoken words, with no timestamps. Copy plain text and Download TXT both use that text; SRT and VTT stay timed. — why: The owner asked to turn TikTok voiceover into copyable plain text. The result box and TXT download were previously timestamped. (from run_21a32730-0bd)
 - 2026-12-11 · The entry-offer sentence “Entry offer: Get Creator — $9/month” is said once, on the recommended Creator monthly card. Other paid cards keep the button label “Get Creator — $9/month — Coming soon” and use a limit or a ste — why: Post-launch re-check found the same sentence five times on /pricing/. The owner decision still requires the entry price on every paid control, so only the repeated sentence was cut, not the button labels. (from run_71227ee1-d04)
 - 2026-12-11 · Every paid pricing button leads with the entry offer “Get Creator — $9/month”, including yearly and the $19 pack. Sales stay paused, so those controls are not checkout links. — why: Conversion check step 4 required the entry price on every paid control. The contract entry offer is Creator at $9/month. (from run_ad3d8259-a12)
 
