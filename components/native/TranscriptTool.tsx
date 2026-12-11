@@ -716,7 +716,7 @@ export function TranscriptTool({
               <button type="button" className="primary" onClick={() => void transcribeLocal()}>Try again</button>
             </div>
           ) : null}
-          <button type="button" className="primary" onClick={() => void transcribeLocal()}>Transcribe local file</button>
+          <button type="button" className="quiet" onClick={() => void transcribeLocal()}>Transcribe local file</button>
         </section>
       </div>
       {phase === "working" ? (
