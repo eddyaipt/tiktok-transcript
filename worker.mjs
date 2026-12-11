@@ -473,6 +473,15 @@ async function handleContact(request, env, url) {
 }
 
 const EVENT_RATE = new Map();
+let eventsTableReady = false;
+
+async function ensureEventsTable(env) {
+  if (eventsTableReady) return;
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS shipsite_events (id TEXT PRIMARY KEY, name TEXT, path TEXT, props TEXT, occurred_at TEXT, sid TEXT)",
+  ).run();
+  eventsTableReady = true;
+}
 
 function eventRateOk(ip, visit) {
   const now = Date.now();
@@ -504,6 +513,7 @@ async function handleSiteEvent(request, env) {
   if (!/^[a-z][a-z0-9_]{1,39}$/.test(name)) return json({ error: "invalid_name" }, 400);
   if (SERVER_EVENT_NAMES.has(name)) return json({ error: "server_event" }, 400);
   if (!env.DB) return json({ error: "store_unavailable" }, 503);
+  await ensureEventsTable(env);
   const pagePath = typeof body.path === "string" && body.path.startsWith("/") ? body.path.slice(0, 512) : "/";
   const props = body.props && typeof body.props === "object" && !Array.isArray(body.props) ? body.props : {};
   // The page sends the visit id as sid (16 hex). Keep that, or the QA visit
