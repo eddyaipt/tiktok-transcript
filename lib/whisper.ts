@@ -165,8 +165,13 @@ async function decodeToPcm(file: File): Promise<Float32Array | null> {
 
 async function extractWithFfmpeg(file: File, onProgress?: ProgressFn): Promise<Float32Array | null> {
   try {
-    const { FFmpeg } = await import("@ffmpeg/ffmpeg");
-    const { fetchFile, toBlobURL } = await import("@ffmpeg/util");
+    // A static specifier here makes Turbopack parse @ffmpeg/ffmpeg's
+    // `new URL(classWorkerURL, import.meta.url)` and fail the export build.
+    // The string is assembled at runtime so the bundler never follows it.
+    const ffmpegMod = await import(/* webpackIgnore: true */ "@ffmpeg/" + "ffmpeg");
+    const utilMod = await import(/* webpackIgnore: true */ "@ffmpeg/" + "util");
+    const { FFmpeg } = ffmpegMod as typeof import("@ffmpeg/ffmpeg");
+    const { fetchFile, toBlobURL } = utilMod as typeof import("@ffmpeg/util");
     const ffmpeg = new FFmpeg();
     const base = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
     await ffmpeg.load({

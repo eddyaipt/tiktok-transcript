@@ -741,7 +741,7 @@ export function TranscriptTool({
             </p>
           ) : null}
           {fileError ? <p className="field-error" role="alert">{fileError}</p> : null}
-          <button type="button" className="primary" onClick={() => void transcribeLocal()}>Transcribe local file</button>
+          <button type="button" className="secondary" onClick={() => void transcribeLocal()}>Transcribe local file</button>
         </section>
       </div>
       {phase === "working" ? (
@@ -763,7 +763,7 @@ export function TranscriptTool({
               <li key={name} className={i < stage ? "done" : i === stage ? "active" : ""}>{name}</li>
             ))}
           </ol>
-          <button type="button" className="cancel" onClick={cancelJob}>Cancel</button>
+          <button type="button" className="cancel-btn" onClick={cancelJob}>Cancel</button>
         </div>
       ) : null}
       {phase !== "working" && !showResult ? (
