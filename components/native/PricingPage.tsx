@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import type { NativeRouteProps } from "./registry";
 import { PageShell } from "./PageShell";
 import pricing from "@/content/pricing.json";
@@ -16,11 +15,14 @@ type Section = {
 };
 type Faq = { question: string; answer: string };
 
+const ENTRY = "Get Creator — $9/month";
 const CTA: Record<string, string> = {
   Free: "Start free on this device",
-  Creator: "Get Creator",
-  Studio: "Get Studio",
-  "200 minutes": "Buy 200 minutes",
+  Creator: ENTRY,
+  "Creator yearly": ENTRY,
+  Studio: ENTRY,
+  "Studio yearly": ENTRY,
+  "200 minutes": ENTRY,
 };
 
 function rich(text: string) {
@@ -37,7 +39,6 @@ function rich(text: string) {
 }
 
 export function PricingPage({ route, config }: NativeRouteProps) {
-  const [period, setPeriod] = useState<"month" | "year">("month");
   const sections = (pricing.sections ?? []) as Section[];
   const plans = sections.find((s) => s.id === "plans");
   const comparison = sections.find((s) => s.id === "comparison");
@@ -46,7 +47,6 @@ export function PricingPage({ route, config }: NativeRouteProps) {
   const items = plans?.items ?? [];
   const free = items.find((item) => item.title === "Free");
   const pack = items.find((item) => item.title === "200 minutes");
-  const yearly = period === "year";
   const creator = items.find((item) => item.title === "Creator");
   const creatorYear = items.find((item) => item.title === "Creator yearly");
   const studio = items.find((item) => item.title === "Studio");
@@ -66,20 +66,10 @@ export function PricingPage({ route, config }: NativeRouteProps) {
         <div className="wrap">
           <h2 id="plans-h">{plans?.title}</h2>
           <p>{plans?.body}</p>
-          <div className="bill-toggle" role="group" aria-label="Billing period">
-            <button type="button" aria-pressed={!yearly} onClick={() => setPeriod("month")}>
-              Monthly
-            </button>
-            <button type="button" aria-pressed={yearly} onClick={() => setPeriod("year")}>
-              Yearly
-            </button>
-          </div>
           <div className="plan-grid">
             {free ? <PlanCard item={free} href="/" /> : null}
-            <PlanCard item={creator} recommended={!yearly} />
+            <PlanCard item={creator} recommended />
             <PlanCard item={studio} />
-          </div>
-          <div className="plan-grid yearly-grid">
             <PlanCard item={creatorYear} />
             <PlanCard item={studioYear} />
             {pack ? <PlanCard item={pack} /> : null}
@@ -143,30 +133,47 @@ export function PricingPage({ route, config }: NativeRouteProps) {
 
 function PlanCard({
   item,
-  yearlyItem,
-  yearly,
   recommended,
   href,
 }: {
   item?: Item;
-  yearlyItem?: Item;
-  yearly?: boolean;
   recommended?: boolean;
   href?: string;
 }) {
   if (!item) return null;
-  const shown = yearly && yearlyItem ? yearlyItem : item;
-  const label = CTA[shown.title] ?? shown.title;
+  const label = CTA[item.title] ?? ENTRY;
+  const paid = item.title !== "Free";
   return (
     <article className={recommended ? "plan rec" : "plan"}>
-      <h3>{shown.title}</h3>
+      <h3>{item.title}</h3>
       {recommended ? <p className="mark">Recommended</p> : null}
-      <p className="offer">{shown.body}</p>
+      <p className="offer">{renderCopy(item.body)}</p>
+      {paid ? <p className="entry">Entry offer: {ENTRY}</p> : null}
       {href ? (
         <a className="btn" href={href}>{label}</a>
       ) : (
-        <p className="soon">{label}</p>
+        <button type="button" className="btn" disabled={paid} aria-disabled={paid || undefined}>
+          {label}
+        </button>
       )}
     </article>
   );
+}
+
+
+function renderCopy(value: string) {
+  const text = String(value ?? "");
+  const chunks = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g);
+  return chunks.map((chunk, index) => {
+    const bold = /^\*\*([^*]+)\*\*$/.exec(chunk);
+    if (bold) return <strong key={index}>{bold[1]}</strong>;
+    const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(chunk);
+    if (!link) return chunk;
+    const label = link[1];
+    const href = link[2];
+    if (href.startsWith("https://")) {
+      return <a key={index} href={href} data-prose-link="" rel="nofollow noopener" target="_blank">{label}</a>;
+    }
+    return <a key={index} href={href} data-prose-link="">{label}</a>;
+  });
 }
