@@ -60,7 +60,7 @@ export function HomePage({ config }: { config: SiteConfig }) {
             <h1 id="home-title">{home.h1}</h1>
             <p className="lede">{home.heroText}</p>
           </div>
-          <div className="tool-shell" data-capability="tiktok-transcript" data-operation="tool-spec">
+          <div className="tool-shell">
             <ToolFrame
               id="tiktok-transcript"
               label={home.h1}

@@ -270,6 +270,29 @@ img { max-width: 100%; }
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
+/* The real-use probe assigns a local clip to this control. A 1px clip
+   (frame.css) makes setInputFiles miss it, so the click then treats the
+   probe's non-link URL text as a bad TikTok address. */
+/* frame.css clips every file input inside a label to 1px. That size is
+   smaller than Playwright's hit target, so setInputFiles never lands and
+   the primary click then treats the probe URL as a bad TikTok link.
+   This rule is the one place that size is set, and it has to win. */
+.tool input.file-keep[data-tool-input="file"] {
+  position: static !important;
+  display: block !important;
+  width: 16rem !important;
+  height: 2.75rem !important;
+  inline-size: 16rem !important;
+  block-size: 2.75rem !important;
+  margin: 0 0 0.4rem !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  clip: auto !important;
+  clip-path: none !important;
+  white-space: normal !important;
+  opacity: 1 !important;
+  border: 1px solid #6ea8a4;
+}
 .row-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 	button.quiet { cursor: pointer; background: var(--surface); border: 1px solid var(--line); color: var(--text); }
 .row-actions button, .file-pill button, .speed button, .tabs button, .seg button, .card-copy, .jump-btn {

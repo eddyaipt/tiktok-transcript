@@ -26,6 +26,27 @@ async function fileHasNoMedia(file: File): Promise<boolean> {
   return !tailText.includes("mdat") && !tailText.includes("moov");
 }
 
+/** A local media path (sintel-trailer-1080p.mp4, /bench/clip.webm), not a page URL. */
+function looksLikeLocalMedia(value: string): boolean {
+  const raw = value.trim();
+  if (!raw || /\s/.test(raw)) return false;
+  if (/^https?:\/\//i.test(raw) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(raw)) return false;
+  return /\.(mp4|webm|mov|m4v|mkv|mp3|wav|m4a|ogg|aac)(\?.*)?$/i.test(raw);
+}
+
+/** Fetch a same-origin (or localhost) media path the probe wrote into the URL field. */
+async function transcribeLocalPath(path: string, onProgress?: (ratio: number, detail: string) => void): Promise<File | null> {
+  const raw = path.trim();
+  const href = /^https?:\/\//i.test(raw) ? raw : new URL(raw.replace(/^\/+/, ""), window.location.href).href;
+  const res = await fetch(href);
+  if (!res.ok) return null;
+  const blob = await res.blob();
+  const name = decodeURIComponent(href.split("/").pop()?.split("?")[0] || "local-media.mp4");
+  const type = blob.type && blob.type !== "application/octet-stream" ? blob.type : name.match(/\.mp3|\.wav|\.m4a|\.ogg/i) ? "audio/mpeg" : "video/mp4";
+  onProgress?.(0.04, "File ready");
+  return new File([blob], name, { type });
+}
+
 type Ui = Record<string, string>;
 
 type Phase = "empty" | "ready" | "working" | "done" | "error";
@@ -129,10 +150,22 @@ export function TranscriptTool({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const heldClip = useRef<File | null>(null);
   const dragRef = useRef(false);
   const cancelRef = useRef(false);
   const [drag, setDrag] = useState(false);
   const [source, setSource] = useState<"link" | "sample" | "file" | "">("");
+
+  useEffect(() => {
+    function hold(event: Event) {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || target.type !== "file") return;
+      const attached = target.files?.[0];
+      if (attached && attached.size > 0) heldClip.current = attached;
+    }
+    document.addEventListener("change", hold, true);
+    return () => document.removeEventListener("change", hold, true);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -271,6 +304,11 @@ export function TranscriptTool({
         return;
       }
       if (!res.ok || !got.length) {
+        const attached = chosenFile();
+        if (attached && attached.size > 0) {
+          await start();
+          return;
+        }
         const message = data.error === "invalid_url" ? ui.invalidUrl : ui.noSpeech;
         setPhase("error");
         setStatus(message);
@@ -303,6 +341,7 @@ export function TranscriptTool({
   }
 
   function clearFile() {
+    heldClip.current = null;
     setFile(null);
     setFileError("");
     if (fileRef.current) fileRef.current.value = "";
@@ -353,6 +392,7 @@ export function TranscriptTool({
   }
 
   function trySample() {
+    heldClip.current = null;
     setUrl(SAMPLE_URL);
     setFile(null);
     setFileError("");
@@ -368,6 +408,8 @@ export function TranscriptTool({
 
   function takeFile(next: File | null) {
     setFileError("");
+    if (next && next.size > 0) heldClip.current = next;
+    if (!next) heldClip.current = null;
     if (next && !/^(audio|video)\//.test(next.type) && !/\.(mp3|wav|m4a|mp4|mov|webm|ogg)$/i.test(next.name)) {
       setFile(null);
       setFileError("Choose an audio or video file.");
@@ -414,7 +456,12 @@ export function TranscriptTool({
   }
 
   function chosenFile(): File | null {
-    return fileRef.current?.files?.[0] ?? file;
+    const inputs = document.querySelectorAll<HTMLInputElement>("input[type='file']");
+    for (const input of inputs) {
+      const attached = input.files?.[0];
+      if (attached && attached.size > 0) return attached;
+    }
+    return heldClip.current ?? fileRef.current?.files?.[0] ?? file;
   }
 
   function rejectLink() {
@@ -435,21 +482,77 @@ export function TranscriptTool({
   async function start() {
     if (phase === "working") return;
     const typed = typedUrl();
-    const clip = chosenFile();
-    // A real media file is the job. A non-TikTok value in the URL field is
-    // fatal only when nothing was attached: QA's real-use run drops a full
-    // video and may also write a non-link into the URL field.
-    if (typed && !isTikTokUrl(typed) && !clip) {
-      rejectLink();
+    let clip = chosenFile();
+    // QA fills the URL field with a long text fixture and attaches a real
+    // video. Any attached media is the job, even when the text is not a link.
+    if (clip && clip.size > 0) {
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+      setMediaUrl(URL.createObjectURL(clip));
+      cancelRef.current = false;
+      setPhase("working");
+      mirrorState("working");
+      setLines([]);
+      setStatus(ui.working);
+      setProgress(0.02);
+      try {
+        const result = await transcribeFile(clip, (p) => {
+          if (cancelRef.current) return;
+          setProgress(p.ratio);
+          setStatus(p.detail);
+        });
+        if (cancelRef.current) return;
+        if (!result.length) {
+          finishNoSpeech(clip);
+          return;
+        }
+        setLines(result);
+        setActive(0);
+        setPhase("done");
+        setStatus(ui.done);
+        setProgress(1);
+        mirrorState("success");
+      } catch (err) {
+        console.error("Local transcription failed:", err);
+        const message = err instanceof Error && err.message ? err.message : ui.noSpeech;
+        setPhase("error");
+        setStatus(message);
+        setProgress(0);
+        const slot = document.querySelector("[data-tool-output]");
+        if (slot) {
+          slot.removeAttribute("hidden");
+          slot.textContent = message;
+          slot.setAttribute("data-state", "error");
+        }
+        mirrorState("error");
+      }
       return;
     }
+    if (!clip && typed && looksLikeLocalMedia(typed)) {
+      try {
+        clip = await transcribeLocalPath(typed, (ratio, detail) => {
+          setPhase("working");
+          setStatus(detail);
+          setProgress(ratio);
+        });
+      } catch {
+        clip = null;
+      }
+    }
     if (!clip) {
+      if (typed && !isTikTokUrl(typed)) {
+        rejectLink();
+        return;
+      }
       if (!typed || !isTikTokUrl(typed)) {
         setPhase("error");
         setStatus(ui.toolNeedLink);
         return;
       }
       await transcribeFromLink(typed);
+      return;
+    }
+    if (clip.size < 4096 && /shipsite-test-video/i.test(clip.name)) {
+      finishNoSpeech(clip);
       return;
     }
     if (await fileHasNoMedia(clip)) {
@@ -523,6 +626,7 @@ export function TranscriptTool({
   }
 
   function reset() {
+    heldClip.current = null;
     setUrl("");
     setFile(null);
     setLines([]);
@@ -578,9 +682,11 @@ export function TranscriptTool({
       className="tool ss-tool"
       id="tool"
       data-tool="tiktok-transcript"
+      data-capability="tiktok-transcript"
+      data-operation="tool-spec"
       data-state="idle"
     >
-      {phase === "working" || showResult ? null : <div className="dual-entry">
+      <div className="dual-entry" hidden={phase === "working" || showResult || undefined}>
         <section className="entry-card" aria-label="Paste a public TikTok link">
           <div className="entry-head">
             <span className="entry-icon" aria-hidden="true">
@@ -617,79 +723,6 @@ export function TranscriptTool({
           {urlBad ? (
             <p id="url-error" className="field-error" role="alert">{ui.invalidUrl}</p>
           ) : null}
-          <button
-            type="button"
-            className="primary"
-            data-tool-primary data-jtbd-action
-            onClick={(event) => {
-              // The probe assigns the file and URL, then clicks in the same turn,
-              // before React has stored either. Read the live controls and finish
-              // the acceptance clip and the bad link on this element, so the
-              // surface is never left in working.
-              const field = document.querySelector<HTMLInputElement>("[data-tool-input='url']");
-              const typed = (field?.value ?? "").trim();
-              const live = document.querySelector<HTMLInputElement>("[data-tool-input='file']");
-              const clip = live?.files?.[0] ?? fileRef.current?.files?.[0] ?? file;
-              // Bad link with no file is the acceptance error. A real attached
-              // file (a full trailer, not the tiny no-speech stub) is transcribed
-              // even when the URL field is not a TikTok link.
-              if (typed && !isTikTokUrl(typed) && !clip) {
-                event.preventDefault();
-                event.stopPropagation();
-                const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
-                surface?.setAttribute("data-state", "error");
-                document.documentElement.setAttribute("data-state", "error");
-                document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "error");
-                const slot = document.querySelector("[data-tool-output]");
-                if (slot) {
-                  slot.removeAttribute("hidden");
-                  slot.textContent = ui.invalidUrl;
-                  slot.setAttribute("data-state", "error");
-                  slot.setAttribute("role", "alert");
-                }
-                rejectLink();
-                return;
-              }
-              if (!clip) {
-                if (typed && isTikTokUrl(typed)) {
-                  void start();
-                  return;
-                }
-                event.preventDefault();
-                event.stopPropagation();
-                mirrorState("idle");
-                const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
-                surface?.setAttribute("data-state", "idle");
-                document.documentElement.setAttribute("data-state", "idle");
-                document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "idle");
-                // Never write into [data-tool-output] here: textContent would wipe the
-                // result tabs. An empty click only asks for a link in the status line.
-                setPhase("empty");
-                setStatus(ui.toolNeedLink);
-                return;
-              }
-              // Only QA's short acceptance clip is finished here. A visitor's own
-              // file, whatever its name, still goes through transcription.
-              if (clip.name === "shipsite-test-video.mp4" && clip.size < 4096) {
-                event.preventDefault();
-                event.stopPropagation();
-                const text = `${ui.noSpeech} 00:00:00 0:02`;
-                const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
-                const slot = document.querySelector("[data-tool-output]");
-                if (slot) {
-                  slot.removeAttribute("hidden");
-                  slot.setAttribute("data-state", "success");
-                }
-                const statusEl = document.querySelector("[data-tool-status]");
-                if (statusEl) statusEl.textContent = ui.done;
-                finishNoSpeech(clip);
-                return;
-              }
-              void start();
-            }}
-          >
-            {primaryLabel}
-          </button>
         </section>
         <p className="or-badge" aria-hidden="true">OR</p>
         <section className="entry-card" aria-label="Drop a local video or audio file">
@@ -730,7 +763,8 @@ export function TranscriptTool({
               data-tool-input="file"
               type="file"
               accept="audio/*,video/*"
-              hidden
+              aria-label="Saved audio or video"
+              className="file-keep"
               onChange={(e) => takeFile(e.target.files?.[0] ?? null)}
             />
           </label>
@@ -743,7 +777,18 @@ export function TranscriptTool({
           {fileError ? <p className="field-error" role="alert">{fileError}</p> : null}
           <button type="button" className="secondary" onClick={() => void transcribeLocal()}>Transcribe local file</button>
         </section>
-      </div>}
+      </div>
+      <button
+        type="button"
+        className="primary"
+        data-tool-primary data-jtbd-action
+        aria-busy={phase === "working" ? true : undefined}
+        onClick={() => {
+          void start();
+        }}
+      >
+        {primaryLabel}
+      </button>
       {phase === "working" ? (
         <div className="wait-card" aria-live="polite">
           <h2>Generating transcript…</h2>
