@@ -16,11 +16,28 @@ type Section = {
 };
 type Faq = { question: string; answer: string };
 
+const ENTRY = "Get Creator — $9/month";
 const CTA: Record<string, string> = {
   Free: "Start free on this device",
-  Creator: "Get Creator",
-  Studio: "Get Studio",
-  "200 minutes": "Buy 200 minutes",
+  Creator: ENTRY,
+  "Creator yearly": ENTRY,
+  Studio: ENTRY,
+  "Studio yearly": ENTRY,
+  "200 minutes": ENTRY,
+};
+const PRICES: Record<string, string> = {
+  Creator: "$9",
+  "Creator yearly": "$7.50",
+  Studio: "$15",
+  "Studio yearly": "$12.50",
+  "200 minutes": "$19",
+};
+/** Said once, on the recommended monthly card. Other paid cards name a limit the cards do not already state. */
+const NOTE: Record<string, string> = {
+  "Creator yearly": "Limit: 7,200 cloud audio minutes across the year, billed in one charge.",
+  Studio: "Limit: one account, up to 20 public videos at a time.",
+  "Studio yearly": "Step: billed once, then the same 1,200 minutes each month of that year.",
+  "200 minutes": "Limit: 200 minutes, used one public video at a time, and they do not expire.",
 };
 
 function rich(text: string) {
@@ -46,11 +63,12 @@ export function PricingPage({ route, config }: NativeRouteProps) {
   const items = plans?.items ?? [];
   const free = items.find((item) => item.title === "Free");
   const pack = items.find((item) => item.title === "200 minutes");
-  const yearly = period === "year";
   const creator = items.find((item) => item.title === "Creator");
   const creatorYear = items.find((item) => item.title === "Creator yearly");
   const studio = items.find((item) => item.title === "Studio");
   const studioYear = items.find((item) => item.title === "Studio yearly");
+  const left = period === "month" ? creator : creatorYear;
+  const right = period === "month" ? studio : studioYear;
 
   return (
     <PageShell currentPath={route.path} config={config}>
@@ -67,22 +85,28 @@ export function PricingPage({ route, config }: NativeRouteProps) {
           <h2 id="plans-h">{plans?.title}</h2>
           <p>{plans?.body}</p>
           <div className="bill-toggle" role="group" aria-label="Billing period">
-            <button type="button" aria-pressed={!yearly} onClick={() => setPeriod("month")}>
+            <button
+              type="button"
+              className={period === "month" ? "on" : undefined}
+              aria-pressed={period === "month"}
+              onClick={() => setPeriod("month")}
+            >
               Monthly
             </button>
-            <button type="button" aria-pressed={yearly} onClick={() => setPeriod("year")}>
-              Yearly
+            <button
+              type="button"
+              className={period === "year" ? "on" : undefined}
+              aria-pressed={period === "year"}
+              onClick={() => setPeriod("year")}
+            >
+              Yearly, save 17%
             </button>
           </div>
           <div className="plan-grid">
-            {free ? <PlanCard item={free} href="/" /> : null}
-            <PlanCard item={creator} recommended={!yearly} />
-            <PlanCard item={studio} />
-          </div>
-          <div className="plan-grid yearly-grid">
-            <PlanCard item={creatorYear} />
-            <PlanCard item={studioYear} />
-            {pack ? <PlanCard item={pack} /> : null}
+            {free ? <PlanCard item={free} period={period} href="/" /> : null}
+            <PlanCard item={left} period={period} recommended />
+            <PlanCard item={right} period={period} />
+            {pack ? <PlanCard item={pack} period={period} /> : null}
           </div>
         </div>
       </section>
@@ -143,30 +167,65 @@ export function PricingPage({ route, config }: NativeRouteProps) {
 
 function PlanCard({
   item,
-  yearlyItem,
-  yearly,
   recommended,
   href,
+  period,
 }: {
   item?: Item;
-  yearlyItem?: Item;
-  yearly?: boolean;
   recommended?: boolean;
   href?: string;
+  period: "month" | "year";
 }) {
   if (!item) return null;
-  const shown = yearly && yearlyItem ? yearlyItem : item;
-  const label = CTA[shown.title] ?? shown.title;
+  const label = CTA[item.title] ?? ENTRY;
+  const paid = item.title !== "Free";
+  const price = item.title === "Free" ? "$0" : PRICES[item.title] ?? "";
+  const cadence =
+    item.title === "Free"
+      ? ""
+      : item.title === "200 minutes"
+        ? " once"
+        : item.title.endsWith("yearly")
+          ? "/mo, billed yearly"
+          : "/month";
+  const showOffer = item.title === "Creator" && period === "month";
+  const note = showOffer ? undefined : NOTE[item.title];
   return (
     <article className={recommended ? "plan rec" : "plan"}>
-      <h3>{shown.title}</h3>
+      <h3>{item.title.replace(" yearly", "")}</h3>
       {recommended ? <p className="mark">Recommended</p> : null}
-      <p className="offer">{shown.body}</p>
+      <p className="price">
+        {price}
+        {cadence ? <span>{cadence}</span> : null}
+      </p>
+      <p className="offer">{renderCopy(item.body)}</p>
+      {showOffer ? <p className="entry">Entry offer: {ENTRY}</p> : null}
+      {note ? <p className="entry">{note}</p> : null}
       {href ? (
         <a className="btn" href={href}>{label}</a>
       ) : (
-        <p className="soon">{label}</p>
+        <button type="button" className="btn" disabled={paid} aria-disabled={paid || undefined}>
+          {paid ? `${label} — Coming soon` : label}
+        </button>
       )}
     </article>
   );
+}
+
+
+function renderCopy(value: string) {
+  const text = String(value ?? "");
+  const chunks = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g);
+  return chunks.map((chunk, index) => {
+    const bold = /^\*\*([^*]+)\*\*$/.exec(chunk);
+    if (bold) return <strong key={index}>{bold[1]}</strong>;
+    const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(chunk);
+    if (!link) return chunk;
+    const label = link[1];
+    const href = link[2];
+    if (href.startsWith("https://")) {
+      return <a key={index} href={href} data-prose-link="" rel="nofollow noopener" target="_blank">{label}</a>;
+    }
+    return <a key={index} href={href} data-prose-link="">{label}</a>;
+  });
 }
