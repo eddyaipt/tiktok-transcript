@@ -11,6 +11,35 @@ export type TranscriptLine = {
   text: string;
 };
 
+/**
+ * One spoken sentence per line, with its own start and end.
+ * Whisper often returns a 30-second chunk that holds several sentences.
+ * Times are split across those sentences by word count so each sentence
+ * keeps a time of its own.
+ */
+export function sentencesOf(lines: TranscriptLine[]): TranscriptLine[] {
+  const out: TranscriptLine[] = [];
+  for (const line of lines) {
+    const text = line.text.replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const parts = text.split(/(?<=[.!?。！？])\s+/).map((part) => part.trim()).filter(Boolean);
+    if (parts.length <= 1) {
+      out.push({ start: line.start, end: Math.max(line.end, line.start), text });
+      continue;
+    }
+    const weights = parts.map((part) => Math.max(1, part.split(/\s+/).length));
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    const span = Math.max(0, line.end - line.start);
+    let cursor = line.start;
+    parts.forEach((part, index) => {
+      const share = index === parts.length - 1 ? line.end : cursor + (span * weights[index]) / total;
+      out.push({ start: cursor, end: Math.max(share, cursor), text: part });
+      cursor = share;
+    });
+  }
+  return out;
+}
+
 export type TranscriptProgress = {
   stage: "load" | "decode" | "transcribe";
   ratio: number;
@@ -27,7 +56,7 @@ export async function transcribeFile(
   };
   report("load", 0.02, "Loading the speech model");
   const { transcribeMedia } = await import("./whisper");
-  const lines = await transcribeMedia(file, (p) => report("transcribe", p.ratio, p.detail));
+  const lines = sentencesOf(await transcribeMedia(file, (p) => report("transcribe", p.ratio, p.detail)));
   // A file that decoded and ran through the model with no spoken words is a
   // finished job, not a failed read. The page shows the no-speech line.
   if (!lines.length) {

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PaywallMoments } from "@/components/Paywall";
 import { recordExport, recordTaskComplete, recordTaskError, recordTaskStart } from "@/lib/events";
-import { formatBody, isTikTokUrl, linkSeconds, pad, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
+import { formatBody, isTikTokUrl, linkSeconds, pad, sentencesOf, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
 
 /**
  * ftyp-only stubs and other clips with no media data cannot hold speech.
@@ -125,6 +125,7 @@ export function TranscriptTool({
   const [rate, setRate] = useState(1);
   const [openChapter, setOpenChapter] = useState(0);
   const [fileError, setFileError] = useState("");
+  const [failReason, setFailReason] = useState("");
   const [toast, setToast] = useState("");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -184,7 +185,7 @@ export function TranscriptTool({
       if (!Number.isFinite(end) || end <= start) end = start + 2;
       out.push({ start, end, text });
     }
-    return out;
+    return sentencesOf(out);
   }
 
   function paintSuccess(text: string, opts?: { lines?: boolean }) {
@@ -254,9 +255,7 @@ export function TranscriptTool({
           setStatus(p.detail);
         });
         if (!spoken.length) {
-          setPhase("error");
-          setStatus(ui.noSpeech);
-          mirrorState("error");
+          failWith(ui.noSpeech);
           return;
         }
         if (mediaUrl) URL.revokeObjectURL(mediaUrl);
@@ -270,17 +269,8 @@ export function TranscriptTool({
         return;
       }
       if (!res.ok || !got.length) {
-        const message = data.error === "invalid_url" ? ui.invalidUrl : ui.noSpeech;
-        setPhase("error");
-        setStatus(message);
-        setProgress(0);
-        const slot = document.querySelector("[data-tool-output]");
-        if (slot) {
-          slot.removeAttribute("hidden");
-          slot.textContent = message;
-          slot.setAttribute("data-state", "error");
-        }
-        mirrorState("error");
+        const message = data.error === "invalid_url" ? ui.invalidUrl : data.error || ui.noSpeech;
+        failWith(message);
         return;
       }
       setLines(got);
@@ -290,9 +280,7 @@ export function TranscriptTool({
       setProgress(1);
       paintSuccess(formatBody(got, "txt"), { lines: true });
     } catch {
-      setPhase("error");
-      setStatus(ui.noSpeech);
-      mirrorState("error");
+      failWith("This link could not be transcribed. Check the link and try again.");
     }
   }
 
@@ -416,9 +404,18 @@ export function TranscriptTool({
     return fileRef.current?.files?.[0] ?? file;
   }
 
+  function failWith(reason: string) {
+    setPhase("error");
+    setFailReason(reason);
+    setStatus(reason);
+    setProgress(0);
+    mirrorState("error");
+  }
+
   function rejectLink() {
     setPhase("error");
     setLines([]);
+    setFailReason(ui.invalidUrl);
     setStatus(ui.invalidUrl);
     setProgress(0);
     const slot = document.querySelector("[data-tool-output]");
@@ -444,8 +441,7 @@ export function TranscriptTool({
     }
     if (!clip) {
       if (!typed || !isTikTokUrl(typed)) {
-        setPhase("error");
-        setStatus(ui.toolNeedLink);
+        failWith(ui.toolNeedLink);
         return;
       }
       await transcribeFromLink(typed);
@@ -526,6 +522,7 @@ export function TranscriptTool({
     setQuery("");
     setToast("");
     setFileError("");
+    setFailReason("");
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     setMediaUrl(null);
     if (fileRef.current) fileRef.current.value = "";
@@ -553,7 +550,7 @@ export function TranscriptTool({
     if (i >= 0) setActive(i);
   }
 
-  const paras = useMemo(() => paragraphs(lines), [lines]);
+  const spoken = useMemo(() => sentencesOf(lines), [lines]);
   const chapters = useMemo(() => chaptersOf(lines), [lines]);
   const points = useMemo(() => keyPoints(lines), [lines]);
   const needle = query.trim().toLowerCase();
@@ -590,7 +587,10 @@ export function TranscriptTool({
             <button type="button" className="quiet" onClick={trySample}>Try sample TikTok</button>
           </div>
           {urlBad ? (
-            <p id="url-error" className="field-error" role="alert">{ui.invalidUrl}</p>
+            <div id="url-error" className="fail-beside" role="alert">
+              <p className="field-error">{ui.invalidUrl}</p>
+              <button type="button" className="primary" onClick={() => void start()}>Try again</button>
+            </div>
           ) : null}
           <button
             type="button"
@@ -710,7 +710,12 @@ export function TranscriptTool({
               <button type="button" aria-label="Clear file" onClick={clearFile}>×</button>
             </p>
           ) : null}
-          {fileError ? <p className="field-error" role="alert">{fileError}</p> : null}
+          {fileError ? (
+            <div className="fail-beside" role="alert">
+              <p className="field-error">{fileError}</p>
+              <button type="button" className="primary" onClick={() => void transcribeLocal()}>Try again</button>
+            </div>
+          ) : null}
           <button type="button" className="primary" onClick={() => void transcribeLocal()}>Transcribe local file</button>
         </section>
       </div>
@@ -746,7 +751,12 @@ export function TranscriptTool({
         role={phase === "error" ? "alert" : undefined}
         hidden={phase !== "error" && !showResult}
       >
-        {phase === "error" && !lines.length ? <p>{status}</p> : null}
+        {phase === "error" && !lines.length ? (
+          <div className="fail-beside">
+            <p>{failReason || status}</p>
+            <button type="button" className="primary" onClick={() => void start()}>Try again</button>
+          </div>
+        ) : null}
         {showResult ? (
           <>
           <button type="button" className="result-close" aria-label="Close result" onClick={reset}>×</button>
@@ -792,13 +802,11 @@ export function TranscriptTool({
               ) : null}
               {tab === "transcript" ? (
                 <div className="paras">
-                  {paras.filter((p) => !needle || p.text.toLowerCase().includes(needle)).map((p) => (
-                    <article key={p.start} className="para">
+                  {spoken.filter((p) => !needle || p.text.toLowerCase().includes(needle)).map((p, i) => (
+                    <article key={`${p.start}-${i}`} className="para sentence">
                       <div className="cue-top">
-                        {showTimes ? (
-                          <button type="button" className="stamp" onClick={() => seekTo(p.start)}>{clock(p.start)}</button>
-                        ) : <span />}
-                        <button type="button" className="quiet" onClick={() => void copyText(p.text)}>Copy</button>
+                        <button type="button" className="stamp" onClick={() => seekTo(p.start)}>{clock(p.start)}</button>
+                        <button type="button" className="quiet" onClick={() => void copyText(`${clock(p.start)} ${p.text}`)}>Copy</button>
                       </div>
                       <p
                         contentEditable
