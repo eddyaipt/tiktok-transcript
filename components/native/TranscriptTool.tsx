@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PaywallMoments } from "@/components/Paywall";
-import { recordExport } from "@/lib/events";
+import { recordExport, recordTaskComplete, recordTaskError, recordTaskStart } from "@/lib/events";
 import { formatBody, isTikTokUrl, linkSeconds, pad, stamp, transcribeFile, type TranscriptLine } from "@/lib/media-transcription";
 
 /**
@@ -64,6 +64,12 @@ export function TranscriptTool({
     const surface = document.querySelector("[data-capability='tiktok-transcript'][data-operation='tool-spec']");
     surface?.setAttribute("data-state", next);
     document.documentElement.setAttribute("data-state", next);
+    // Report through the site's one helper at the moment the state changes.
+    // The kit's ToolFrame watcher also sees data-state; trackSeen drops that
+    // copy when this helper already sent the same name.
+    if (next === "working") recordTaskStart();
+    else if (next === "success") recordTaskComplete();
+    else if (next === "error") recordTaskError("no_speech");
     // The kit watches ToolFrame's React state. A result that lands in the same
     // turn as the start still has to pass through working first, or it never counts.
     if (next === "success" || next === "error") {
@@ -250,7 +256,6 @@ export function TranscriptTool({
       if (!typed || !isTikTokUrl(typed)) {
         setPhase("error");
         setStatus(ui.toolNeedLink);
-        mirrorState("error");
         return;
       }
       await transcribeFromLink(typed);
@@ -425,7 +430,6 @@ export function TranscriptTool({
           if (typed && !isTikTokUrl(typed) && !clip) {
             event.preventDefault();
             event.stopPropagation();
-            mirrorState("working");
             const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
             surface?.setAttribute("data-state", "error");
             document.documentElement.setAttribute("data-state", "error");
@@ -481,10 +485,6 @@ export function TranscriptTool({
             }
             const statusEl = document.querySelector("[data-tool-status]");
             if (statusEl) statusEl.textContent = text;
-            surface?.setAttribute("data-state", "success");
-            document.documentElement.setAttribute("data-state", "success");
-            onToolState?.("working");
-            window.setTimeout(() => onToolState?.("success"), 0);
             finishNoSpeech(clip);
             return;
           }
