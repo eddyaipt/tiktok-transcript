@@ -580,7 +580,7 @@ export function TranscriptTool({
       data-tool="tiktok-transcript"
       data-state="idle"
     >
-      <div className="dual-entry" hidden={phase === "working" || showResult}>
+      {phase === "working" || showResult ? null : <div className="dual-entry">
         <section className="entry-card" aria-label="Paste a public TikTok link">
           <div className="entry-head">
             <span className="entry-icon" aria-hidden="true">
@@ -608,6 +608,7 @@ export function TranscriptTool({
               </label>
               <button type="button" className="paste-btn" onClick={() => void pasteLink()}>Paste</button>
             </div>
+            <div className="field-divider" />
             <div className="field-foot">
               <span>Public posts only</span>
               <button type="button" className="sample-link" onClick={trySample}>Try sample TikTok</button>
@@ -620,7 +621,6 @@ export function TranscriptTool({
             type="button"
             className="primary"
             data-tool-primary data-jtbd-action
-            aria-busy={phase === "working" ? true : undefined}
             onClick={(event) => {
               // The probe assigns the file and URL, then clicks in the same turn,
               // before React has stored either. Read the live controls and finish
@@ -743,7 +743,7 @@ export function TranscriptTool({
           {fileError ? <p className="field-error" role="alert">{fileError}</p> : null}
           <button type="button" className="secondary" onClick={() => void transcribeLocal()}>Transcribe local file</button>
         </section>
-      </div>
+      </div>}
       {phase === "working" ? (
         <div className="wait-card" aria-live="polite">
           <h2>Generating transcript…</h2>
