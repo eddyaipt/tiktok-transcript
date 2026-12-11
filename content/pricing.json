@@ -2,6 +2,8 @@
   "title": "Tiktok Transcript pricing: plans for longer clips",
   "description": "Monthly and yearly plans for a faster cloud transcript, plus a one-time minute pack. Free use stays on your device, with no sign-up.",
   "h1": "Tiktok Transcript pricing",
+  "updatedLabel": "Last updated December 9, 2026",
+  "dateModified": "2026-12-09",
   "heroText": "Plans are for creators who paste public TikTok links often and want the faster cloud transcript instead of waiting. Prices and minutes sit on the cards below.",
   "ctas": [
     {
@@ -44,7 +46,7 @@
     {
       "id": "plans",
       "title": "Plans",
-      "body": "Pick a monthly plan, its yearly twin, or a one-time pack. The toggle opens on monthly. A yearly card shows the monthly equivalent, billed once a year.",
+      "body": "Pick a monthly plan, its yearly twin, or a one-time pack. The toggle opens on monthly. A yearly card shows the monthly equivalent, billed once a year, and each yearly plan saves 17% against its monthly price.",
       "items": [
         {
           "title": "Free",
@@ -56,7 +58,7 @@
         },
         {
           "title": "Creator yearly",
-          "body": "The same Creator plan, billed once a year. $7.50 a month, save 17%, billed $90 a year."
+          "body": "The same Creator plan, billed once a year. $7.50 a month, billed $90 a year."
         },
         {
           "title": "Studio",
@@ -64,7 +66,7 @@
         },
         {
           "title": "Studio yearly",
-          "body": "The same Studio plan, billed once a year. $12.50 a month, save 17%, billed $150 a year."
+          "body": "The same Studio plan, billed once a year. $12.50 a month, billed $150 a year."
         },
         {
           "title": "200 minutes",

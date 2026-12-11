@@ -57,6 +57,9 @@ export function PricingPage({ route, config }: NativeRouteProps) {
       <div className="ss-container page-lead">
         <h1>{pricing.h1}</h1>
         <p className="lede">{pricing.heroText}</p>
+        <p className="updated">
+          <time dateTime={pricing.dateModified}>{pricing.updatedLabel}</time>
+        </p>
       </div>
 
       <section id="plans" className="band" aria-labelledby="plans-h">
