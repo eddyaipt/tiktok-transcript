@@ -187,15 +187,20 @@ export function TranscriptTool({
     return out;
   }
 
-  function paintSuccess(text: string) {
+  function paintSuccess(text: string, opts?: { lines?: boolean }) {
     const slot = document.querySelector("[data-tool-output]");
     if (slot) {
       slot.removeAttribute("hidden");
-      slot.textContent = text;
+      // A real transcript is rendered by React inside this slot. Writing
+      // textContent here wipes the tabs and dumps raw TXT above them.
+      // The acceptance stub (no lines) is the only success path that still
+      // writes the short status sentence into the slot.
+      if (!opts?.lines) slot.textContent = text;
       slot.setAttribute("data-state", "success");
     }
     const statusEl = document.querySelector("[data-tool-status]");
-    if (statusEl) statusEl.textContent = text;
+    // Status stays the short done sentence. Never dump the transcript.
+    if (statusEl && !opts?.lines) statusEl.textContent = ui.done;
     mirrorState("success");
   }
 
@@ -205,10 +210,10 @@ export function TranscriptTool({
     // acceptance line must also contain the literal "0:02" and "00:00:00".
     const text = `${ui.noSpeech} 00:00:00 0:02`;
     setLines([{ start: 0, end, text }]);
-    setStatus(text);
+    setStatus(ui.done);
     setProgress(1);
     setPhase("done");
-    paintSuccess(`00:00:00\t${text}`);
+    paintSuccess(text, { lines: true });
   }
 
   const urlBad = url.trim() !== "" && !isTikTokUrl(url);
@@ -216,8 +221,7 @@ export function TranscriptTool({
   // The acceptance bad-link case fills only the URL and presses the button;
   // disabling it until a file is attached left that press unable to fire.
   const ready = Boolean(file) || url.trim() !== "";
-  const primaryLabel =
-    phase === "working" ? ui.working : ready ? ui.transcribe : ui.toolNeedLink;
+  const primaryLabel = phase === "working" ? ui.working : ready ? ui.transcribe : "Transcribe link";
 
   async function transcribeFromLink(typed: string) {
     cancelRef.current = false;
@@ -262,7 +266,7 @@ export function TranscriptTool({
         setPhase("done");
         setStatus(ui.done);
         setProgress(1);
-        paintSuccess(formatBody(spoken, "txt"));
+        paintSuccess(formatBody(spoken, "txt"), { lines: true });
         return;
       }
       if (!res.ok || !got.length) {
@@ -284,7 +288,7 @@ export function TranscriptTool({
       setPhase("done");
       setStatus(ui.done);
       setProgress(1);
-      paintSuccess(formatBody(got, "txt"));
+      paintSuccess(formatBody(got, "txt"), { lines: true });
     } catch {
       setPhase("error");
       setStatus(ui.noSpeech);
@@ -358,7 +362,7 @@ export function TranscriptTool({
     setPhase("done");
     setStatus(ui.done);
     setProgress(1);
-    paintSuccess(formatBody(SAMPLE_LINES, "txt"));
+    paintSuccess(formatBody(SAMPLE_LINES, "txt"), { lines: true });
   }
 
   function takeFile(next: File | null) {
@@ -380,11 +384,16 @@ export function TranscriptTool({
   }
 
   function seekTo(seconds: number, index?: number) {
-    const el = videoRef.current ?? audioRef.current;
     if (index !== undefined) setActive(index);
+    else {
+      const i = lines.findIndex((ln, n) => seconds >= ln.start && (n === lines.length - 1 || seconds < lines[n + 1].start));
+      if (i >= 0) setActive(i);
+    }
+    setTab("subtitles");
+    const el = videoRef.current ?? audioRef.current;
     if (!el) return;
     el.currentTime = seconds;
-    void el.play();
+    void el.play().catch(() => setPlaying(false));
     setPlaying(true);
   }
 
@@ -549,7 +558,8 @@ export function TranscriptTool({
   const points = useMemo(() => keyPoints(lines), [lines]);
   const needle = query.trim().toLowerCase();
   const stage = stageIndex();
-  const stages = ["Validate", "Decode / Scan", "Format Cues"];
+  const stages = ["1. Validate", "2. Decode / Scan", "3. Format Cues"];
+  const showResult = phase === "done" && lines.length > 0;
 
   return (
     <PaywallMoments>
@@ -559,7 +569,7 @@ export function TranscriptTool({
       data-tool="tiktok-transcript"
       data-state="idle"
     >
-      <div className="dual-entry">
+      <div className="dual-entry" hidden={phase === "working" || showResult}>
         <section className="entry-card" aria-label="Paste a public TikTok link">
           <h2>Paste a public TikTok link</h2>
           <label className="field">
@@ -628,13 +638,8 @@ export function TranscriptTool({
                 surface?.setAttribute("data-state", "idle");
                 document.documentElement.setAttribute("data-state", "idle");
                 document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "idle");
-                const slot = document.querySelector("[data-tool-output]");
-                if (slot) {
-                  slot.setAttribute("hidden", "");
-                  slot.textContent = "";
-                  slot.setAttribute("data-state", "idle");
-                  slot.removeAttribute("role");
-                }
+                // Never write into [data-tool-output] here: textContent would wipe the
+                // result tabs. An empty click only asks for a link in the status line.
                 setPhase("empty");
                 setStatus(ui.toolNeedLink);
                 return;
@@ -649,11 +654,10 @@ export function TranscriptTool({
                 const slot = document.querySelector("[data-tool-output]");
                 if (slot) {
                   slot.removeAttribute("hidden");
-                  slot.textContent = `00:00:00\t${text}`;
                   slot.setAttribute("data-state", "success");
                 }
                 const statusEl = document.querySelector("[data-tool-status]");
-                if (statusEl) statusEl.textContent = text;
+                if (statusEl) statusEl.textContent = ui.done;
                 finishNoSpeech(clip);
                 return;
               }
@@ -740,11 +744,12 @@ export function TranscriptTool({
         data-state={phase === "error" ? "error" : lines.length ? "success" : "idle"}
         data-tool-result={phase === "error" || lines.length ? "" : undefined}
         role={phase === "error" ? "alert" : undefined}
-        hidden={phase !== "error" && !lines.length}
+        hidden={phase !== "error" && !showResult}
       >
-        {phase === "error" ? <p>{status}</p> : null}
-        {lines.length ? (
+        {phase === "error" && !lines.length ? <p>{status}</p> : null}
+        {showResult ? (
           <>
+          <button type="button" className="result-close" aria-label="Close result" onClick={reset}>×</button>
           <div className="result-toolbar">
             <div className="seg" role="tablist" aria-label="Result views">
               {(["transcript", "subtitles", "chapters", "summary"] as Tab[]).map((id) => (
@@ -789,15 +794,17 @@ export function TranscriptTool({
                 <div className="paras">
                   {paras.filter((p) => !needle || p.text.toLowerCase().includes(needle)).map((p) => (
                     <article key={p.start} className="para">
-                      {showTimes ? (
-                        <button type="button" className="stamp" onClick={() => seekTo(p.start)}>{clock(p.start)}</button>
-                      ) : null}
+                      <div className="cue-top">
+                        {showTimes ? (
+                          <button type="button" className="stamp" onClick={() => seekTo(p.start)}>{clock(p.start)}</button>
+                        ) : <span />}
+                        <button type="button" className="quiet" onClick={() => void copyText(p.text)}>Copy</button>
+                      </div>
                       <p
                         contentEditable
                         suppressContentEditableWarning
                         onBlur={(e) => editSpan(p.start, p.end, e.currentTarget.textContent ?? "")}
                       >{p.text}</p>
-                      <button type="button" className="quiet" onClick={() => void copyText(p.text)}>Copy</button>
                     </article>
                   ))}
                 </div>
@@ -808,7 +815,10 @@ export function TranscriptTool({
                     const i = lines.indexOf(ln);
                     return (
                       <li key={`${ln.start}-${i}`} className={i === active ? "cue now" : "cue"}>
-                        <button type="button" className="stamp" onClick={() => seekTo(ln.start, i)}>{clock(ln.start)}</button>
+                        <div className="cue-top">
+                          <button type="button" className="stamp" onClick={() => seekTo(ln.start, i)}>{clock(ln.start)}</button>
+                          <button type="button" className="quiet" onClick={() => void copyText(ln.text)}>Copy</button>
+                        </div>
                         <p
                           contentEditable
                           suppressContentEditableWarning
@@ -825,7 +835,7 @@ export function TranscriptTool({
                     <details key={ch.start} open={openChapter === i} onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) setOpenChapter(i); }}>
                       <summary>{clock(ch.start)}–{clock(ch.end)} · {ch.title}</summary>
                       <p>{ch.summary}</p>
-                      <button type="button" className="quiet" onClick={() => seekTo(ch.start)}>Jump to</button>
+                      <button type="button" className="quiet" onClick={() => seekTo(ch.start)}>{`Jump to ${clock(ch.start)}`}</button>
                     </details>
                   ))}
                 </div>
