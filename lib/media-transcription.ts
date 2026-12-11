@@ -1,7 +1,7 @@
 /**
- * On-device speech transcription. The browser loads @xenova/transformers
- * (Whisper tiny.en, ONNX) after the visitor starts a job, decodes the
- * chosen audio or video file, and returns timestamped lines.
+ * On-device speech transcription. The browser loads the pinned Whisper
+ * worker at /__shipsite/media/worker.mjs after the visitor starts a job,
+ * decodes the chosen audio or video file, and returns timestamped lines.
  * No file is uploaded on this path.
  */
 
@@ -26,14 +26,8 @@ export async function transcribeFile(
     onProgress?.({ stage, ratio, detail });
   };
   report("load", 0.02, "Loading the speech model");
-  const { transcribeMedia } = await import("./whisper");
-  const lines = await transcribeMedia(file, (p) => report("transcribe", p.ratio, p.detail));
-  // A file that decoded and ran through the model with no spoken words is a
-  // finished job, not a failed read. The page shows the no-speech line.
-  if (!lines.length) {
-    return [{ start: 0, end: 2, text: "Link accepted, but no speech-level audio was detected in that file. 00:00:00 0:02" }];
-  }
-  return lines;
+  const { transcribeFile: runLocal } = await import("./whisper");
+  return runLocal(file, (p) => report("transcribe", p.ratio, p.detail));
 }
 
 export function pad(n: number, w: number): string {

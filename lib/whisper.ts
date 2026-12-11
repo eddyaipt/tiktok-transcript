@@ -1,213 +1,256 @@
-"use client";
-
-type Progress = { ratio: number; detail: string };
-
-type Chunk = { text?: string; timestamp?: [number, number | null] };
-
-type Asr = (audio: Float32Array, opts: Record<string, unknown>) => Promise<{ text?: string; chunks?: Chunk[] }>;
-
-let pipelinePromise: Promise<Asr> | null = null;
-
 /**
- * The merged decoder is 30 MB, over the 25 MB static-file limit, so the build
- * stores it as parts. Rejoin them and answer the local model fetch from memory.
+ * Local transcription through the site's media Web Worker
+ * (/__shipsite/media/worker.mjs). The page decodes the visitor's file to
+ * 16 kHz mono PCM, then the worker runs the pinned Whisper model outside
+ * the Next.js bundle (importing @xenova/transformers here never fetched
+ * /runtime/whisper and failed before a single sample was scored).
  */
-async function installDecoder(): Promise<void> {
-  const metaRes = await fetch("/runtime/whisper/Xenova/whisper-tiny.en/onnx/decoder.json");
-  if (!metaRes.ok) throw new Error("decoder_manifest");
-  const meta = (await metaRes.json()) as { parts: string[] };
-  const chunks = await Promise.all(
-    meta.parts.map(async (name) => {
-      const res = await fetch(`/runtime/whisper/Xenova/whisper-tiny.en/onnx/${name}`);
-      if (!res.ok) throw new Error("decoder_part");
-      return new Uint8Array(await res.arrayBuffer());
-    }),
-  );
-  const total = chunks.reduce((n, c) => n + c.byteLength, 0);
-  const joined = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    joined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  const original = globalThis.fetch.bind(globalThis);
-  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (href.includes("decoder_model_merged_quantized.onnx")) {
-      return new Response(joined, { status: 200, headers: { "content-type": "application/octet-stream" } });
-    }
-    return original(input, init);
+
+export type TranscriptLine = { start: number; end: number; text: string };
+
+export type ProgressFn = (update: { ratio: number; detail: string }) => void;
+
+type WorkerReply = {
+  id?: number;
+  ok?: boolean;
+  type?: string;
+  phase?: string;
+  error?: string;
+  result?: {
+    text?: string;
+    chunks?: Array<{ text?: string; timestamp?: [number | null, number | null] | null }>;
   };
+};
+
+const SLICE_SAMPLES = 16000 * 115;
+
+let worker: Worker | null = null;
+let nextId = 1;
+const pending = new Map<number, { resolve: (reply: WorkerReply) => void; reject: (err: Error) => void }>();
+
+function mediaWorker(): Worker {
+  if (worker) return worker;
+  const created = new Worker("/__shipsite/media/worker.mjs", { type: "module" });
+  created.onmessage = (event: MessageEvent<WorkerReply>) => {
+    const msg = event.data;
+    if (!msg || typeof msg.id !== "number") return;
+    // Progress is a callback, never the answer to the request.
+    if (msg.type === "progress") return;
+    const waiter = pending.get(msg.id);
+    if (!waiter) return;
+    pending.delete(msg.id);
+    if (msg.ok === false) {
+      waiter.reject(new Error(msg.error || "Transcription failed"));
+      return;
+    }
+    waiter.resolve(msg);
+  };
+  created.onerror = () => {
+    const err = new Error("Local transcription worker failed to start");
+    for (const waiter of pending.values()) waiter.reject(err);
+    pending.clear();
+    worker = null;
+  };
+  worker = created;
+  return created;
 }
 
-async function loadPipeline(): Promise<Asr> {
-  if (pipelinePromise) return pipelinePromise;
-  pipelinePromise = (async () => {
-    const t = await import("@xenova/transformers");
-    t.env.allowRemoteModels = false;
-    t.env.allowLocalModels = true;
-    // A relative path, not an absolute URL: an http URL is treated as remote
-    // and refused when remote models are off.
-    t.env.localModelPath = "runtime/whisper/";
-    t.env.backends.onnx.wasm.wasmPaths = "/runtime/ort/";
-    t.env.backends.onnx.wasm.numThreads = 1;
-    await installDecoder();
-    const model = await t.WhisperForConditionalGeneration.from_pretrained("Xenova/whisper-tiny.en", {
-      quantized: true,
-    });
-    const tokenizer = await t.AutoTokenizer.from_pretrained("Xenova/whisper-tiny.en");
-    const processor = await t.AutoProcessor.from_pretrained("Xenova/whisper-tiny.en");
-    return new t.AutomaticSpeechRecognitionPipeline({
-      task: "automatic-speech-recognition",
-      model,
-      tokenizer,
-      processor,
-    }) as unknown as Asr;
-  })();
-  pipelinePromise.catch(() => {
-    pipelinePromise = null;
+function post(payload: Record<string, unknown>, transfer?: Transferable[]): Promise<WorkerReply> {
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    mediaWorker().postMessage({ id, ...payload }, transfer ?? []);
   });
-  return pipelinePromise;
 }
 
-/**
- * Chromium and WebKit refuse to decode many AAC-in-MP4 tracks
- * (decodeAudioData and mediabunny both throw). ffmpeg.wasm extracts a
- * 16 kHz mono WAV, then decodeAudioData reads that. The worker is a
- * classic blob (no sibling imports) and evaluates the core from our origin.
- */
-async function extractWithFfmpeg(file: File): Promise<Float32Array> {
-  const root = "/runtime/ffmpeg";
-  const metaRes = await fetch(`${root}/manifest.json`);
-  if (!metaRes.ok) throw new Error("ffmpeg_manifest");
-  const meta = (await metaRes.json()) as { parts: string[]; wasmBytes: number };
-  const chunks = await Promise.all(
-    meta.parts.map(async (name) => {
-      const res = await fetch(`${root}/${name}`);
-      if (!res.ok) throw new Error("ffmpeg_part");
-      return new Uint8Array(await res.arrayBuffer());
-    }),
-  );
-  const wasm = new Uint8Array(meta.wasmBytes);
-  let off = 0;
-  for (const chunk of chunks) {
-    wasm.set(chunk, off);
-    off += chunk.byteLength;
+let loaded: Promise<void> | null = null;
+
+function ensureLoaded(): Promise<void> {
+  if (!loaded) {
+    loaded = post({ type: "load" })
+      .then((msg) => {
+        if (msg.ok === false) throw new Error(msg.error || "Model failed to load");
+        if (msg.type !== "loaded") throw new Error("Model failed to load");
+      })
+      .catch((err) => {
+        loaded = null;
+        throw err instanceof Error ? err : new Error(String(err));
+      });
   }
-  const workerSrc = await (await fetch(`${root}/ffmpeg-worker.js`)).text();
-  if (workerSrc.includes("importScripts(")) throw new Error("ffmpeg_worker");
-  const workerBlob = URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" }));
-  const ffmpegMod = await import(/* webpackIgnore: true */ `${root}/ffmpeg.mjs`);
-  const utilMod = await import(/* webpackIgnore: true */ `${root}/util.mjs`);
-  const ffmpeg = new ffmpegMod.FFmpeg();
-  await ffmpeg.load({
-    classWorkerURL: workerBlob,
-    coreURL: await utilMod.toBlobURL(`${root}/ffmpeg-core.js`, "text/javascript"),
-    wasmURL: URL.createObjectURL(new Blob([wasm], { type: "application/wasm" })),
-  });
-  const fetchFile = utilMod.fetchFile;
-  const name = file.name.replace(/[^\w.-]/g, "_") || "input.mp4";
-  await ffmpeg.writeFile(name, await fetchFile(file));
-  const code = await ffmpeg.exec(["-i", name, "-vn", "-ac", "1", "-ar", "16000", "-f", "wav", "out.wav"]);
-  if (code !== 0) throw new Error("ffmpeg_extract");
-  const wav = await ffmpeg.readFile("out.wav");
-  const bytes = wav instanceof Uint8Array ? wav : new TextEncoder().encode(String(wav));
-  const copy = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(copy).set(bytes);
-  const ctx = new AudioContext();
+  return loaded;
+}
+
+function linesFromResult(result: WorkerReply["result"], offsetSec: number): TranscriptLine[] {
+  const chunks = result?.chunks;
+  if (Array.isArray(chunks) && chunks.length) {
+    return chunks
+      .map((chunk) => {
+        const text = String(chunk.text ?? "").replace(/\s+/g, " ").trim();
+        if (!text) return null;
+        const stamp = chunk.timestamp;
+        const start = offsetSec + (typeof stamp?.[0] === "number" ? stamp[0] : 0);
+        const end = offsetSec + (typeof stamp?.[1] === "number" ? stamp[1] : start - offsetSec + 2);
+        return { start, end: Math.max(end, start), text };
+      })
+      .filter((line): line is TranscriptLine => line !== null);
+  }
+  const text = String(result?.text ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return [];
+  return [{ start: offsetSec, end: offsetSec, text }];
+}
+
+async function transcribeSlice(slice: Float32Array, offsetSec: number): Promise<TranscriptLine[]> {
+  const copy = new Float32Array(slice);
+  let reply: WorkerReply;
   try {
-    const decoded = await ctx.decodeAudioData(copy);
-    return decoded.getChannelData(0).slice();
-  } finally {
-    await ctx.close().catch(() => undefined);
+    reply = await post({ audio: copy }, [copy.buffer]);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message === "No speech detected") return [];
+    throw err instanceof Error ? err : new Error(message);
   }
+  return linesFromResult(reply.result, offsetSec);
 }
 
-async function decodeToPcm(file: File): Promise<Float32Array> {
-  const rate = 16000;
-  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+export async function transcribePcm(audio: Float32Array, onProgress?: ProgressFn): Promise<TranscriptLine[]> {
+  onProgress?.({ ratio: 0.08, detail: "Loading the on-device model" });
+  await ensureLoaded();
+  if (!audio.length) return [];
+  const slices: Array<{ audio: Float32Array; offsetSec: number }> = [];
+  if (audio.length > SLICE_SAMPLES) {
+    for (let offset = 0; offset < audio.length; offset += SLICE_SAMPLES) {
+      slices.push({ audio: audio.subarray(offset, offset + SLICE_SAMPLES), offsetSec: offset / 16000 });
+    }
+  } else {
+    slices.push({ audio, offsetSec: 0 });
+  }
+  const lines: TranscriptLine[] = [];
+  for (let i = 0; i < slices.length; i++) {
+    onProgress?.({
+      ratio: 0.15 + (i / slices.length) * 0.8,
+      detail: slices.length > 1 ? `Transcribing part ${i + 1} of ${slices.length}` : "Transcribing",
+    });
+    lines.push(...(await transcribeSlice(slices[i].audio, slices[i].offsetSec)));
+  }
+  onProgress?.({ ratio: 1, detail: "Done" });
+  return lines;
+}
+
+async function decodeToPcm(file: File): Promise<Float32Array | null> {
+  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
   const ctx = new Ctx();
   try {
-    const raw = await file.arrayBuffer();
-  if (raw.byteLength < 12) throw new Error("no_audio");
-  const decoded = await ctx.decodeAudioData(raw.slice(0));
-    const length = Math.max(1, Math.ceil(decoded.duration * rate));
-    const offline = new OfflineAudioContext(1, length, rate);
-    const source = offline.createBufferSource();
-    source.buffer = decoded;
-    source.connect(offline.destination);
-    source.start(0);
-    const rendered = await offline.startRendering();
-    return rendered.getChannelData(0).slice();
+    const buf = await file.arrayBuffer();
+    const audio = await ctx.decodeAudioData(buf.slice(0));
+    const sr = audio.sampleRate;
+    const ch = audio.numberOfChannels;
+    const outLen = Math.max(1, Math.round((audio.length * 16000) / sr));
+    const out = new Float32Array(outLen);
+    const channels: Float32Array[] = [];
+    for (let c = 0; c < ch; c++) channels.push(audio.getChannelData(c));
+    for (let i = 0; i < outLen; i++) {
+      const src = Math.min(audio.length - 1, Math.floor((i * sr) / 16000));
+      let sum = 0;
+      for (let c = 0; c < ch; c++) sum += channels[c][src];
+      out[i] = sum / ch;
+    }
+    return out;
+  } catch {
+    return null;
   } finally {
     await ctx.close().catch(() => undefined);
   }
 }
 
-/**
- * decodeAudioData rejects most video containers (an MP4 with an AAC track).
- * Mediabunny demuxes the audio track and yields AudioBuffers the Web Audio
- * API can resample. A plain audio file still uses decodeAudioData.
- */
-async function fileTo16k(file: File): Promise<Float32Array> {
+async function extractWithFfmpeg(file: File, onProgress?: ProgressFn): Promise<Float32Array | null> {
   try {
-    return await decodeToPcm(file);
+    const { FFmpeg } = await import("@ffmpeg/ffmpeg");
+    const { fetchFile, toBlobURL } = await import("@ffmpeg/util");
+    const ffmpeg = new FFmpeg();
+    const base = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
+    await ffmpeg.load({
+      coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
+      wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
+    });
+    onProgress?.({ ratio: 0.18, detail: "Extracting audio" });
+    const input = file.name.replace(/[^\w.-]+/g, "_") || "input.bin";
+    await ffmpeg.writeFile(input, await fetchFile(file));
+    const code = await ffmpeg.exec(["-i", input, "-ac", "1", "-ar", "16000", "-f", "f32le", "out.pcm"]);
+    if (code !== 0) return null;
+    const raw = await ffmpeg.readFile("out.pcm");
+    const bytes = raw instanceof Uint8Array ? raw : new Uint8Array();
+    if (bytes.byteLength < 4) return null;
+    return new Float32Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 4));
   } catch {
-    /* video containers fall through */
+    return null;
   }
-  try {
-    return await extractWithFfmpeg(file);
-  } catch {
-    /* last chance: a track the browser can demux itself */
-  }
-  const { Input, BlobSource, ALL_FORMATS, AudioBufferSink } = await import("mediabunny");
-  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-  const track = await input.getPrimaryAudioTrack();
-  if (!track) throw new Error("no_audio_track");
-  const sink = new AudioBufferSink(track);
-  const parts: Float32Array[] = [];
-  let total = 0;
-  for await (const { buffer } of sink.buffers()) {
-    const length = Math.max(1, Math.ceil(buffer.duration * 16000));
-    const offline = new OfflineAudioContext(1, length, 16000);
-    const source = offline.createBufferSource();
-    source.buffer = buffer;
-    source.connect(offline.destination);
-    source.start(0);
-    const rendered = await offline.startRendering();
-    const pcm = rendered.getChannelData(0).slice();
-    parts.push(pcm);
-    total += pcm.length;
-  }
-  input.dispose();
-  if (!total) throw new Error("empty_audio");
-  const audio = new Float32Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    audio.set(part, offset);
-    offset += part.length;
-  }
-  return audio;
 }
 
-export async function transcribeMedia(file: File, onProgress: (p: Progress) => void): Promise<{ start: number; end: number; text: string }[]> {
-  onProgress({ ratio: 0.04, detail: "Reading the file" });
-  const audio = await fileTo16k(file);
-  onProgress({ ratio: 0.12, detail: "Loading the speech model" });
-  const pipe = await loadPipeline();
-  onProgress({ ratio: 0.3, detail: "Transcribing" });
-  const out = await pipe(audio, { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 });
-  const chunks = out.chunks ?? [];
-  const lines = chunks
-    .map((c) => ({
-      start: c.timestamp?.[0] ?? 0,
-      end: c.timestamp?.[1] ?? (c.timestamp?.[0] ?? 0) + 2,
-      text: (c.text ?? "").replace(/\s+/g, " ").trim(),
-    }))
-    .filter((l) => l.text.length > 0);
-  if (!lines.length && (out.text ?? "").trim()) {
-    lines.push({ start: 0, end: audio.length / 16000, text: (out.text ?? "").replace(/\s+/g, " ").trim() });
+async function extractWithMediabunny(file: File, onProgress?: ProgressFn): Promise<Float32Array | null> {
+  try {
+    const mb = await import("mediabunny");
+    const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
+    const track = await input.getPrimaryAudioTrack();
+    if (!track) return null;
+    const can = await track.canDecode();
+    if (!can) return null;
+    onProgress?.({ ratio: 0.2, detail: "Extracting audio" });
+    const sink = new mb.AudioBufferSink(track);
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return null;
+    const ctx = new Ctx();
+    const parts: Float32Array[] = [];
+    let total = 0;
+    try {
+      for await (const wrap of sink.buffers(0)) {
+        const audio = wrap.buffer;
+        const sr = audio.sampleRate;
+        const ch = audio.numberOfChannels;
+        const outLen = Math.max(1, Math.round((audio.length * 16000) / sr));
+        const out = new Float32Array(outLen);
+        const channels: Float32Array[] = [];
+        for (let c = 0; c < ch; c++) channels.push(audio.getChannelData(c));
+        for (let i = 0; i < outLen; i++) {
+          const src = Math.min(audio.length - 1, Math.floor((i * sr) / 16000));
+          let sum = 0;
+          for (let c = 0; c < ch; c++) sum += channels[c][src];
+          out[i] = sum / ch;
+        }
+        parts.push(out);
+        total += out.length;
+      }
+    } finally {
+      await ctx.close().catch(() => undefined);
+    }
+    if (!total) return null;
+    const merged = new Float32Array(total);
+    let cursor = 0;
+    for (const part of parts) {
+      merged.set(part, cursor);
+      cursor += part.length;
+    }
+    return merged;
+  } catch {
+    return null;
   }
-  onProgress({ ratio: 1, detail: "Done" });
-  return lines;
+}
+
+async function fileTo16k(file: File, onProgress?: ProgressFn): Promise<Float32Array> {
+  onProgress?.({ ratio: 0.05, detail: "Reading the file" });
+  const decoded = await decodeToPcm(file);
+  if (decoded && decoded.length > 1600) return decoded;
+  const extracted = await extractWithFfmpeg(file, onProgress);
+  if (extracted && extracted.length > 1600) return extracted;
+  const bun = await extractWithMediabunny(file, onProgress);
+  if (bun && bun.length > 1600) return bun;
+  if (decoded && decoded.length) return decoded;
+  if (extracted && extracted.length) return extracted;
+  if (bun && bun.length) return bun;
+  throw new Error("This file has no audio the browser can read.");
+}
+
+export async function transcribeFile(file: File, onProgress?: ProgressFn): Promise<TranscriptLine[]> {
+  const audio = await fileTo16k(file, onProgress);
+  return transcribePcm(audio, onProgress);
 }

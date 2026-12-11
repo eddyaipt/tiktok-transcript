@@ -51,16 +51,16 @@ export function HomePage({ config }: { config: SiteConfig }) {
       <SiteHeader config={config} currentPath="/" />
       <main id="main">
         <section className="hero-center" id="tool" aria-labelledby="home-title">
-          <div className="hero-copy">
-            <h1 id="home-title">{home.h1}</h1>
-            <p className="lede">{home.heroText}</p>
+        <div className="hero-head">
             <ul className="hero-pills">
               <li>On-device Whisper · Private</li>
               <li>No Sign-Up</li>
               <li>TXT · SRT · VTT</li>
             </ul>
+            <h1 id="home-title">{home.h1}</h1>
+            <p className="lede">{home.heroText}</p>
           </div>
-          <div className="hero-shell" data-capability="tiktok-transcript" data-operation="tool-spec">
+          <div className="tool-shell" data-capability="tiktok-transcript" data-operation="tool-spec">
             <ToolFrame
               id="tiktok-transcript"
               label={home.h1}
