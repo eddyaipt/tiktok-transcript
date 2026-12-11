@@ -159,7 +159,7 @@ img { max-width: 100%; }
 	.plan .offer { font-size: 1.05rem; max-width: 65ch; }
 	.plan-grid.yearly-grid { margin-top: 1rem; }
 	.page-lead, .band .wrap > p, .faq p { max-width: 65ch; }
-.plan .soon { color: var(--text-muted); }
+.plan .entry { margin: 0; color: var(--text-muted); font-size: 0.95rem; }
 .plan h4 { margin: 0; font-size: 1rem; font-weight: 650; }
 .band#comparison p, .band#faq p, .page-lead .lede, .faq p { max-width: 62ch; }
 .plan ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.35rem; }

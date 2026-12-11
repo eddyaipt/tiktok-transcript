@@ -14,7 +14,7 @@ _(none yet)_
 _(none yet)_
 
 ## Product decisions
-_(none yet)_
+- 2026-12-11 · Every paid pricing button leads with the entry offer “Get Creator — $9/month”, including yearly and the $19 pack. Sales stay paused, so those controls are not checkout links. — why: Conversion check step 4 required the entry price on every paid control. The contract entry offer is Creator at $9/month. (from run_ad3d8259-a12)
 
 ## Open issues
 _(none yet)_
