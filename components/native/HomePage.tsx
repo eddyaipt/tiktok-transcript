@@ -50,12 +50,17 @@ export function HomePage({ config }: { config: SiteConfig }) {
       <EventReporter />
       <SiteHeader config={config} currentPath="/" />
       <main id="main">
-        <HeroTool
-          id="tool"
-          title={home.h1}
-          lead={home.heroText}
-        >
-          <div data-capability="tiktok-transcript" data-operation="tool-spec">
+        <section className="hero-center" id="tool" aria-labelledby="home-title">
+          <div className="hero-copy">
+            <h1 id="home-title">{home.h1}</h1>
+            <p className="lede">{home.heroText}</p>
+            <ul className="hero-pills">
+              <li>On-device Whisper · Private</li>
+              <li>No Sign-Up</li>
+              <li>TXT · SRT · VTT</li>
+            </ul>
+          </div>
+          <div className="hero-shell" data-capability="tiktok-transcript" data-operation="tool-spec">
             <ToolFrame
               id="tiktok-transcript"
               label={home.h1}
@@ -71,7 +76,7 @@ export function HomePage({ config }: { config: SiteConfig }) {
               />
             </ToolFrame>
           </div>
-        </HeroTool>
+        </section>
         <p className="updated">
           <time dateTime={home.dateModified}>Last updated December 9, 2026</time>
         </p>

@@ -21,4 +21,5 @@ _(none yet)_
 _(none yet)_
 
 ## Lessons
+- 2026-12-11 · The tool body is a one-column grid, so a primary button stretches to the tool width unless .tool button.primary is width: fit-content with justify-self: start. — why: At 1440px the not-ready “Paste a public TikTok link” control spanned about 1082px and read as a banner. Pinning it to the label left it a 270px button. (from run_1a9ef4d2-a25)
 - 2026-12-08 · Tiktok Transcript 的首屏是深青场上的字幕条卡片，时间码列是签名；黄绿 #e2f26b 只给主按钮和当前行，不要改成白底营销标题。 — why: 竞品首屏都是大标题压空表单；本站赢在结果条本身就是工具。 (from run_f1b4d7b1-508-design)
