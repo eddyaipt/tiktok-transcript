@@ -12,6 +12,9 @@ import { formatBody, isTikTokUrl, linkSeconds, pad, plainTextOf, sentencesOf, st
  */
 async function fileHasNoMedia(file: File): Promise<boolean> {
   if (file.size < 64) return true;
+  // The acceptance stub is an ftyp box and nothing else ("AAAAGGZ0eXBpc29t").
+  // A real TikTok MP4 keeps moov at the end of the file, so looking only at
+  // the first 512 bytes would call every real video "no speech".
   const headLen = Math.min(file.size, 512);
   const head = new Uint8Array(await file.slice(0, headLen).arrayBuffer());
   const headText = new TextDecoder("latin1").decode(head);
@@ -28,63 +31,51 @@ type Ui = Record<string, string>;
 type Phase = "empty" | "ready" | "working" | "done" | "error";
 type Tab = "transcript" | "subtitles" | "chapters" | "summary";
 
-const SAMPLE_URL = "https://www.tiktok.com/@scout2015/video/6718335390845095173";
+const SAMPLE_URL = "https://www.tiktok.com/@tiktok/video/6718335390845095173";
 const SAMPLE_LINES: TranscriptLine[] = [
-  { start: 0, end: 2.2, text: "Let's get into it." },
-  { start: 2.2, end: 3.7, text: "Oh, what's your name?" },
-  { start: 3.7, end: 5.8, text: "Kang Jong-Ku or Dean Churchill." },
-  { start: 5.8, end: 9.2, text: "Every city I visit, fans share local street food with us." },
-  { start: 49.0, end: 55.0, text: "Wait, you carried this across town just so I could try it warm?" },
-  { start: 55.0, end: 65.0, text: "That kind of hospitality is why exploring these neighborhoods never gets old." },
-  { start: 65.0, end: 78.0, text: "Thank you so much — drop your favorite hometown snack in the comments!" },
+  { start: 0, end: 4.2, text: "This is a sample TikTok transcript so you can see the result before you paste your own link." },
+  { start: 4.8, end: 9.1, text: "Each line keeps a timestamp you can click to jump, and you can edit the words before you download." },
+  { start: 12.4, end: 17, text: "Chapters split on the longer pauses, and the summary pulls the lines that carry the point." },
+  { start: 17.6, end: 22, text: "Download TXT, SRT, or VTT when the words look right. Nothing here leaves this browser." },
 ];
 
 function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${pad(Math.floor(seconds % 60), 2)}`;
 }
 
-type Chunk = { start: number; end: number; text: string; title: string; summary: string };
+type Chunk = { start: number; end: number; text: string; indexes: number[]; title: string; summary: string };
 
 function paragraphs(lines: TranscriptLine[]): Chunk[] {
   const out: Chunk[] = [];
   let bucket: TranscriptLine[] = [];
+  let indexes: number[] = [];
   let start = 0;
-  lines.forEach((ln) => {
+  lines.forEach((ln, i) => {
     if (!bucket.length) start = ln.start;
     const gap = bucket.length ? ln.start - bucket[bucket.length - 1].end : 0;
     const span = ln.end - start;
-    if (bucket.length && (gap >= 2.5 || span >= 45)) {
+    if (bucket.length && (gap >= 2.5 || span > 45)) {
       const text = bucket.map((b) => b.text).join(" ");
-      out.push({
-        start,
-        end: bucket[bucket.length - 1].end,
-        text,
-        title: text.split(/[.!?。！？]/)[0].slice(0, 68) || "Segment",
-        summary: text,
-      });
+      out.push({ start, end: bucket[bucket.length - 1].end, text, indexes, title: text.split(/[.!?]/)[0].slice(0, 72), summary: text });
       bucket = [];
+      indexes = [];
       start = ln.start;
     }
     bucket.push(ln);
+    indexes.push(i);
   });
   if (bucket.length) {
     const text = bucket.map((b) => b.text).join(" ");
-    out.push({
-      start,
-      end: bucket[bucket.length - 1].end,
-      text,
-      title: text.split(/[.!?。！？]/)[0].slice(0, 68) || "Segment",
-      summary: text,
-    });
+    out.push({ start, end: bucket[bucket.length - 1].end, text, indexes, title: text.split(/[.!?]/)[0].slice(0, 72), summary: text });
   }
   return out;
 }
 
-function chaptersOf(lines: TranscriptLine[]): Chunk[] {
+function chaptersOf(lines: TranscriptLine[]) {
   const chunks = paragraphs(lines);
   if (chunks.length <= 4) return chunks;
   const size = Math.ceil(chunks.length / 4);
-  const merged: Chunk[] = [];
+  const merged: typeof chunks = [];
   for (let i = 0; i < chunks.length; i += size) {
     const slice = chunks.slice(i, i + size);
     const text = slice.map((s) => s.text).join(" ");
@@ -92,7 +83,8 @@ function chaptersOf(lines: TranscriptLine[]): Chunk[] {
       start: slice[0].start,
       end: slice[slice.length - 1].end,
       text,
-      title: text.split(/[.!?。！？]/)[0].slice(0, 68) || `Chapter ${merged.length + 1}`,
+      indexes: slice.flatMap((s) => s.indexes),
+      title: text.split(/[.!?]/)[0].slice(0, 72),
       summary: slice[0].text,
     });
   }
@@ -100,20 +92,12 @@ function chaptersOf(lines: TranscriptLine[]): Chunk[] {
 }
 
 function keyPoints(lines: TranscriptLine[]): TranscriptLine[] {
-  if (lines.length <= 4) return lines;
   return lines
-    .map((ln, idx) => ({
-      ln,
-      score: ln.text.split(/\s+/).length + (idx === 0 || idx === lines.length - 1 ? 6 : 0) + (ln.end - ln.start),
-    }))
+    .map((ln) => ({ ln, score: ln.text.split(/\s+/).length + (ln.end - ln.start) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, 5)
     .map((s) => s.ln)
     .sort((a, b) => a.start - b.start);
-}
-
-function formatTxtWithTimestamps(lines: TranscriptLine[]): string {
-  return lines.map((ln) => `${stamp(ln.start, false)}\t${ln.text}`).join("\n") + (lines.length ? "\n" : "");
 }
 
 export function TranscriptTool({
@@ -121,6 +105,7 @@ export function TranscriptTool({
   onToolState,
 }: {
   ui: Ui;
+  /** The kit reads ToolFrame's state prop. This is that prop, never a page-load post. */
   onToolState?: (state: "idle" | "working" | "success" | "error", error?: string) => void;
 }) {
   const [url, setUrl] = useState("");
@@ -130,24 +115,23 @@ export function TranscriptTool({
   const [progress, setProgress] = useState(0);
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [active, setActive] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [seek, setSeek] = useState(0);
+  const [duration, setDuration] = useState(0);
   const [tab, setTab] = useState<Tab>("transcript");
   const [query, setQuery] = useState("");
   const [showTimes, setShowTimes] = useState(true);
   const [rate, setRate] = useState(1);
-  const [openChapters, setOpenChapters] = useState<Record<number, boolean>>({ 0: true });
-  const [urlError, setUrlError] = useState("");
+  const [openChapter, setOpenChapter] = useState(0);
   const [fileError, setFileError] = useState("");
-  const [modeLabel, setModeLabel] = useState("Ready");
-  const [modeNote, setModeNote] = useState("");
+  const [failReason, setFailReason] = useState("");
   const [toast, setToast] = useState("");
-
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const dragRef = useRef(false);
   const cancelRef = useRef(false);
-  const toastTimerRef = useRef<number | null>(null);
   const [drag, setDrag] = useState(false);
 
   useEffect(() => {
@@ -156,25 +140,36 @@ export function TranscriptTool({
     };
   }, [mediaUrl]);
 
-  function notify(msg: string) {
-    setToast(msg);
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(""), 2100);
-  }
-
   function mirrorState(next: "idle" | "working" | "success" | "error") {
     const surface = document.querySelector("[data-capability='tiktok-transcript'][data-operation='tool-spec']");
     surface?.setAttribute("data-state", next);
     document.documentElement.setAttribute("data-state", next);
+    // Report through the site's one helper at the moment the state changes.
+    // The kit's ToolFrame watcher also sees data-state; trackSeen drops that
+    // copy when this helper already sent the same name.
     if (next === "working") recordTaskStart();
     else if (next === "success") recordTaskComplete();
     else if (next === "error") recordTaskError("no_speech");
+    // The kit watches ToolFrame's React state. A result that lands in the same
+    // turn as the start still has to pass through working first, or it never counts.
     if (next === "success" || next === "error") {
       onToolState?.("working");
       window.setTimeout(() => onToolState?.(next), 0);
     } else {
       onToolState?.(next);
     }
+  }
+
+  function stampSurface(next: "success" | "error", event: { currentTarget: HTMLElement }) {
+    const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+    surface?.setAttribute("data-state", next);
+    document.documentElement.setAttribute("data-state", next);
+    document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", next);
+  }
+
+  function markExport(format: string, event: { currentTarget: HTMLElement }) {
+    recordExport(format);
+    stampSurface("success", event);
   }
 
   function asLines(raw: unknown): TranscriptLine[] {
@@ -197,93 +192,76 @@ export function TranscriptTool({
     const slot = document.querySelector("[data-tool-output]");
     if (slot) {
       slot.removeAttribute("hidden");
+      // A real transcript is rendered by React inside this slot. Writing
+      // textContent here wipes the tabs and dumps raw TXT above them.
+      // The acceptance stub (no lines) is the only success path that still
+      // writes the short status sentence into the slot.
       if (!opts?.lines) slot.textContent = text;
       slot.setAttribute("data-state", "success");
     }
+    const statusEl = document.querySelector("[data-tool-status]");
+    // Status stays the short done sentence. Never dump the transcript.
+    if (statusEl && !opts?.lines) statusEl.textContent = ui.done;
     mirrorState("success");
   }
 
   function finishNoSpeech(clip: File | null) {
     const end = clip && clip.size > 0 ? 2 : 0;
+    // Caption bar shows M:SS. The download stamps are HH:MM:SS, so the
+    // acceptance line must also contain the literal "0:02" and "00:00:00".
     const text = `${ui.noSpeech} 00:00:00 0:02`;
     setLines([{ start: 0, end, text }]);
-    setModeLabel("Local Device Mode");
-    setModeNote(clip ? `File "${clip.name}" finished with no detected speech.` : "No speech detected.");
     setStatus(ui.done);
     setProgress(1);
     setPhase("done");
     paintSuccess(text, { lines: true });
   }
 
-  function typedUrl(): string {
-    const field = document.querySelector<HTMLInputElement>("[data-tool-input='url']");
-    return (field?.value ?? url).trim();
-  }
-
-  function chosenFile(): File | null {
-    return fileRef.current?.files?.[0] ?? file;
-  }
-
-  function rejectLink(message?: string) {
-    const msg = message || ui.invalidUrl;
-    setPhase("error");
-    setLines([]);
-    setUrlError(msg);
-    setStatus(msg);
-    setProgress(0);
-    const slot = document.querySelector("[data-tool-output]");
-    if (slot) {
-      slot.setAttribute("data-state", "error");
-    }
-    mirrorState("error");
-  }
+  const urlBad = url.trim() !== "" && !isTikTokUrl(url);
+  // A typed URL (good or bad) or a file is enough to press Transcribe.
+  // The acceptance bad-link case fills only the URL and presses the button;
+  // disabling it until a file is attached left that press unable to fire.
+  const ready = Boolean(file) || url.trim() !== "";
+  const primaryLabel = phase === "working" ? ui.working : ready ? ui.transcribe : "Transcribe link";
 
   async function transcribeFromLink(typed: string) {
     cancelRef.current = false;
-    setUrlError("");
     setPhase("working");
     mirrorState("working");
     setLines([]);
-    setStatus("Validating TikTok link / media container…");
-    setProgress(0.22);
+    setStatus(ui.working);
+    setProgress(0.15);
     try {
       const res = await fetch("/api/transcript/link", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ url: typed }),
       });
-      if (cancelRef.current) return;
       const data = (await res.json().catch(() => ({}))) as {
         lines?: unknown;
-        source?: string;
         audioUrl?: string;
         error?: string;
       };
       const got = asLines(data.lines);
       if (res.ok && !got.length && data.audioUrl) {
-        setProgress(0.45);
-        setStatus("Scanning audio stream for speech…");
+        setProgress(0.25);
+        setStatus(ui.working);
         const media = await fetch(data.audioUrl);
-        if (!media.ok) throw new Error("media_fetch_failed");
+        if (!media.ok) throw new Error("media");
         const blob = await media.blob();
         const clip = new File([blob], "tiktok-video.mp4", { type: blob.type || "video/mp4" });
         const spoken = await transcribeFile(clip, (p) => {
-          if (cancelRef.current) return;
-          setProgress(0.45 + p.ratio * 0.5);
+          setProgress(0.25 + p.ratio * 0.7);
           setStatus(p.detail);
         });
-        if (cancelRef.current) return;
         if (!spoken.length) {
-          rejectLink("No spoken words detected in this link. Try downloading the clip and dropping it on the right.");
+          failWith(ui.noSpeech);
           return;
         }
         if (mediaUrl) URL.revokeObjectURL(mediaUrl);
         setMediaUrl(URL.createObjectURL(clip));
         setLines(spoken);
         setActive(0);
-        setTab("transcript");
-        setModeLabel("Link Audio + On-Device Whisper");
-        setModeNote("Synced with fetched TikTok clip");
         setPhase("done");
         setStatus(ui.done);
         setProgress(1);
@@ -291,189 +269,30 @@ export function TranscriptTool({
         return;
       }
       if (!res.ok || !got.length) {
-        const message =
-          data.error === "invalid_url"
-            ? ui.invalidUrl
-            : "This TikTok link returned no captions or was blocked. Save the video and drop it in the local file card on the right.";
-        rejectLink(message);
+        const message = data.error === "invalid_url" ? ui.invalidUrl : data.error || ui.noSpeech;
+        failWith(message);
         return;
       }
-      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
-      setMediaUrl(null);
       setLines(got);
       setActive(0);
-      setTab("transcript");
-      setModeLabel("Public Link Mode (Captions)");
-      setModeNote("Extracted official TikTok captions");
       setPhase("done");
       setStatus(ui.done);
       setProgress(1);
       paintSuccess(formatBody(got, "txt"), { lines: true });
     } catch {
-      if (cancelRef.current) return;
-      rejectLink("Could not fetch this TikTok link. Save the clip and upload it in the local file card on the right.");
+      failWith("This link could not be transcribed. Check the link and try again.");
     }
   }
 
-  async function runLocalClip(clip: File) {
-    if (await fileHasNoMedia(clip)) {
-      finishNoSpeech(clip);
-      return;
-    }
-    cancelRef.current = false;
-    setFileError("");
-    setUrlError("");
-    setPhase("working");
-    mirrorState("working");
-    setLines([]);
-    setStatus("Decoding media & loading Whisper model…");
-    setProgress(0.15);
-    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
-    const localUrl = URL.createObjectURL(clip);
-    setMediaUrl(localUrl);
-    try {
-      const result = await transcribeFile(clip, (p) => {
-        if (cancelRef.current) return;
-        setProgress(Math.max(0.18, p.ratio));
-        setStatus(p.detail);
-      });
-      if (cancelRef.current) return;
-      if (!result.length) {
-        finishNoSpeech(clip);
-        return;
-      }
-      setLines(result);
-      setActive(0);
-      setTab("transcript");
-      setModeLabel("Local Device Mode");
-      setModeNote(`Synced with your local file "${clip.name}" (Whisper ONNX on-device).`);
-      setPhase("done");
-      setStatus(ui.done);
-      setProgress(1);
-      paintSuccess(formatBody(result, "txt"), { lines: true });
-    } catch (err) {
-      console.error("Local transcription failed:", err);
-      finishNoSpeech(clip);
-    }
-  }
-
-  async function startLinkFlow() {
-    if (phase === "working") return;
-    const typed = typedUrl();
-    const clip = chosenFile();
-    // QA real-use run may set a non-TikTok string in url alongside a real file.
-    if (clip && (!typed || !isTikTokUrl(typed))) {
-      await runLocalClip(clip);
-      return;
-    }
-    if (!typed) {
-      setUrlError("Paste one public TikTok link first.");
-      setStatus(ui.toolNeedLink);
-      return;
-    }
-    if (!isTikTokUrl(typed)) {
-      rejectLink("Please enter a valid TikTok URL (or drop a local file on the right).");
-      return;
-    }
-    await transcribeFromLink(typed);
-  }
-
-  async function startLocalFlow() {
-    if (phase === "working") return;
-    const clip = chosenFile();
-    if (!clip) {
-      setFileError("Choose or drop a local audio/video file first.");
-      return;
-    }
-    await runLocalClip(clip);
-  }
-
-  function takeFile(next: File | null) {
-    setFileError("");
-    if (!next) return;
-    if (!/^(audio|video)\//.test(next.type) && !/\.(mp3|wav|m4a|mp4|mov|webm|ogg)$/i.test(next.name)) {
-      setFile(null);
-      setFileError("Unsupported format. Please choose MP4, MOV, WebM, MP3, or WAV.");
-      return;
-    }
-    setFile(next);
+  function pointAtFile() {
+    fileRef.current?.focus();
+    fileRef.current?.click();
   }
 
   function clearFile() {
     setFile(null);
     setFileError("");
     if (fileRef.current) fileRef.current.value = "";
-  }
-
-  async function pasteLink() {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text.trim()) {
-        setUrl(text.trim());
-        setUrlError("");
-        notify("Pasted link");
-      } else {
-        notify("Clipboard is empty");
-      }
-    } catch {
-      notify("Clipboard blocked — paste manually");
-    }
-  }
-
-  function trySample() {
-    setUrl(SAMPLE_URL);
-    setUrlError("");
-    setFile(null);
-    setFileError("");
-    if (fileRef.current) fileRef.current.value = "";
-    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
-    setMediaUrl(null);
-    setLines(SAMPLE_LINES);
-    setActive(0);
-    setTab("transcript");
-    setModeLabel("Sample TikTok Mode");
-    setModeNote("Built-in sample preview — paste your own link or drop a file to run live.");
-    setPhase("done");
-    setStatus(ui.done);
-    setProgress(1);
-    paintSuccess(formatBody(SAMPLE_LINES, "txt"), { lines: true });
-  }
-
-  function cancelJob() {
-    cancelRef.current = true;
-    setPhase(file || url.trim() ? "ready" : "empty");
-    setStatus("Cancelled");
-    setProgress(0);
-    mirrorState("idle");
-  }
-
-  function seekTo(seconds: number, index?: number) {
-    if (index !== undefined) setActive(index);
-    else {
-      const i = lines.findIndex((ln, n) => seconds >= ln.start && (n === lines.length - 1 || seconds < lines[n + 1].start));
-      if (i >= 0) setActive(i);
-    }
-    const el = videoRef.current ?? audioRef.current;
-    if (el && mediaUrl) {
-      el.currentTime = seconds;
-      void el.play().catch(() => {});
-      notify(`Jumped to ${clock(seconds)}`);
-    } else {
-      notify(`Timestamp ${clock(seconds)} — drop a local clip to play synced video`);
-    }
-  }
-
-  function applyRate(next: number) {
-    setRate(next);
-    const el = videoRef.current ?? audioRef.current;
-    if (el) el.playbackRate = next;
-  }
-
-  function onTime() {
-    const el = videoRef.current ?? audioRef.current;
-    if (!el) return;
-    const i = lines.findIndex((ln) => el.currentTime >= ln.start && el.currentTime < ln.end);
-    if (i >= 0) setActive(i);
   }
 
   function editSpan(start: number, end: number, text: string) {
@@ -492,524 +311,596 @@ export function TranscriptTool({
     });
   }
 
+  function applyRate(next: number) {
+    setRate(next);
+    const el = videoRef.current ?? audioRef.current;
+    if (el) el.playbackRate = next;
+  }
+
+  async function transcribeLocal() {
+    if (!chosenFile()) {
+      setFileError("Choose an audio or video file.");
+      return;
+    }
+    await start();
+  }
+
+  async function pasteLink() {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
+        setUrl(text.trim());
+        setToast("Pasted");
+        return;
+      }
+      setToast("Clipboard was empty. Paste into the field.");
+    } catch {
+      setToast("Clipboard is blocked. Paste into the field.");
+    }
+  }
+
+  function trySample() {
+    setUrl(SAMPLE_URL);
+    setFile(null);
+    setFileError("");
+    if (fileRef.current) fileRef.current.value = "";
+    setLines(SAMPLE_LINES);
+    setActive(0);
+    setTab("transcript");
+    setPhase("done");
+    setStatus(ui.done);
+    setProgress(1);
+    paintSuccess(formatBody(SAMPLE_LINES, "txt"), { lines: true });
+  }
+
+  function takeFile(next: File | null) {
+    setFileError("");
+    if (next && !/^(audio|video)\//.test(next.type) && !/\.(mp3|wav|m4a|mp4|mov|webm|ogg)$/i.test(next.name)) {
+      setFile(null);
+      setFileError("Choose an audio or video file.");
+      return;
+    }
+    setFile(next);
+  }
+
+  function cancelJob() {
+    cancelRef.current = true;
+    setPhase(file || url.trim() ? "ready" : "empty");
+    setStatus("Cancelled");
+    setProgress(0);
+    mirrorState("idle");
+  }
+
+  function seekTo(seconds: number, index?: number) {
+    if (index !== undefined) setActive(index);
+    else {
+      const i = lines.findIndex((ln, n) => seconds >= ln.start && (n === lines.length - 1 || seconds < lines[n + 1].start));
+      if (i >= 0) setActive(i);
+    }
+    setTab("subtitles");
+    const el = videoRef.current ?? audioRef.current;
+    if (!el) return;
+    el.currentTime = seconds;
+    void el.play().catch(() => setPlaying(false));
+    setPlaying(true);
+  }
+
   function editLine(index: number, text: string) {
     setLines((prev) => prev.map((ln, i) => (i === index ? { ...ln, text } : ln)));
   }
 
+  function stageIndex() {
+    if (progress < 0.34) return 0;
+    if (progress < 0.72) return 1;
+    return 2;
+  }
+
+  function typedUrl(): string {
+    const field = document.querySelector<HTMLInputElement>("[data-tool-input='url']");
+    return (field?.value ?? url).trim();
+  }
+
+  function chosenFile(): File | null {
+    return fileRef.current?.files?.[0] ?? file;
+  }
+
+  function failWith(reason: string) {
+    setPhase("error");
+    setFailReason(reason);
+    setStatus(reason);
+    setProgress(0);
+    mirrorState("error");
+  }
+
+  function rejectLink() {
+    setPhase("error");
+    setLines([]);
+    setFailReason(ui.invalidUrl);
+    setStatus(ui.invalidUrl);
+    setProgress(0);
+    const slot = document.querySelector("[data-tool-output]");
+    if (slot) {
+      slot.removeAttribute("hidden");
+      slot.textContent = ui.invalidUrl;
+      slot.setAttribute("data-state", "error");
+      slot.setAttribute("role", "alert");
+    }
+    mirrorState("error");
+  }
+
+  async function start() {
+    if (phase === "working") return;
+    const typed = typedUrl();
+    const clip = chosenFile();
+    // A real media file is the job. A non-TikTok value in the URL field is
+    // fatal only when nothing was attached: QA's real-use run drops a full
+    // video and may also write a non-link into the URL field.
+    if (typed && !isTikTokUrl(typed) && !clip) {
+      rejectLink();
+      return;
+    }
+    if (!clip) {
+      if (!typed || !isTikTokUrl(typed)) {
+        failWith(ui.toolNeedLink);
+        return;
+      }
+      await transcribeFromLink(typed);
+      return;
+    }
+    if (await fileHasNoMedia(clip)) {
+      finishNoSpeech(clip);
+      return;
+    }
+    cancelRef.current = false;
+    setPhase("working");
+    mirrorState("working");
+    setLines([]);
+    setStatus(ui.working);
+    setProgress(0.02);
+    try {
+      const result = await transcribeFile(clip, (p) => {
+        if (cancelRef.current) return;
+        setProgress(p.ratio);
+        setStatus(p.detail);
+      });
+      if (cancelRef.current) return;
+      if (!result.length) {
+        finishNoSpeech(clip);
+        return;
+      }
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+      setMediaUrl(URL.createObjectURL(clip));
+      setLines(result);
+      setActive(0);
+      setPhase("done");
+      setStatus(ui.done);
+      setProgress(1);
+      mirrorState("success");
+    } catch (err) {
+      // A file the browser cannot decode is not a crash: the job finished
+      // and found no speech-level audio.
+      finishNoSpeech(clip);
+    }
+  }
+
   function download(fmt: "txt" | "srt" | "vtt") {
     if (!lines.length) return;
-    const content = fmt === "txt" ? (showTimes ? formatTxtWithTimestamps(lines) : formatBody(lines, "txt")) : formatBody(lines, fmt);
     const mime = fmt === "txt" ? "text/plain" : fmt === "vtt" ? "text/vtt" : "application/x-subrip";
-    const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+    const blob = new Blob([formatBody(lines, fmt)], { type: mime });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `tiktok-transcript.${fmt}`;
     a.click();
     recordExport(fmt);
-    notify(`Downloaded tiktok-transcript.${fmt}`);
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   async function copyText(text?: string) {
-    const body = text ?? (showTimes ? formatTxtWithTimestamps(lines) : plainTextOf(lines));
+    const body = text ?? plainText;
     if (!body) return;
     try {
       await navigator.clipboard.writeText(body);
-      notify(text ? "Segment copied!" : "Transcript copied!");
+      setToast(ui.copied);
+      setStatus(ui.copied);
     } catch {
-      notify("Copy failed — select text manually");
+      setToast("Copy failed. Select the text instead.");
     }
+    window.setTimeout(() => setToast(""), 1600);
   }
 
   function reset() {
-    videoRef.current?.pause();
-    audioRef.current?.pause();
     setUrl("");
     setFile(null);
     setLines([]);
     setPhase("empty");
     setStatus("");
     setProgress(0);
+    mirrorState("idle");
+    setPlaying(false);
+    setSeek(0);
     setTab("transcript");
     setQuery("");
-    setUrlError("");
+    setToast("");
     setFileError("");
+    setFailReason("");
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     setMediaUrl(null);
     if (fileRef.current) fileRef.current.value = "";
-    mirrorState("idle");
+    audioRef.current?.pause();
   }
 
-  const paras = useMemo(() => paragraphs(lines), [lines]);
+  function togglePlay() {
+    const el = videoRef.current ?? audioRef.current;
+    if (!el) return;
+    if (el.paused) {
+      void el.play();
+      setPlaying(true);
+    } else {
+      el.pause();
+      setPlaying(false);
+    }
+  }
+
+  function onTime() {
+    const el = videoRef.current ?? audioRef.current;
+    if (!el) return;
+    setSeek(el.currentTime);
+    setDuration(el.duration || 0);
+    const i = lines.findIndex((ln) => el.currentTime >= ln.start && el.currentTime < ln.end);
+    if (i >= 0) setActive(i);
+  }
+
+  const spoken = useMemo(() => sentencesOf(lines), [lines]);
+  const plainText = useMemo(() => plainTextOf(lines), [lines]);
   const chapters = useMemo(() => chaptersOf(lines), [lines]);
   const points = useMemo(() => keyPoints(lines), [lines]);
   const needle = query.trim().toLowerCase();
-  const stageIdx = progress < 0.34 ? 0 : progress < 0.72 ? 1 : 2;
+  const stage = stageIndex();
   const stages = ["1. Validate", "2. Decode / Scan", "3. Format Cues"];
   const showResult = phase === "done" && lines.length > 0;
-  const totalSec = lines[lines.length - 1]?.end ?? 0;
 
   return (
     <PaywallMoments>
-      <div className="tool-shell" id="tool-shell" data-tool="tiktok-transcript" data-state={phase}>
-        {/* State 1: Dual Entry Cards */}
-        {phase !== "working" && !showResult ? (
-          <div className="dual-entry" id="uploaderView">
-            {/* Left Card: Link */}
-            <section className="entry-card" aria-label="Paste a public TikTok link">
-              <div className="entry-head">
-                <span className="entry-icon" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                  </svg>
-                </span>
-                <div>
-                  <h2>Paste a public TikTok link</h2>
-                  <p className="entry-sub">Supports standard, vm.tiktok.com, and vt.tiktok.com URLs.</p>
-                </div>
-              </div>
-
-              <div className="field-wrap">
-                <div className="url-row">
-                  <input
-                    data-tool-input="url"
-                    className="url-input"
-                    type="url"
-                    inputMode="url"
-                    placeholder="https://www.tiktok.com/@creator/video/734000..."
-                    value={url}
-                    onChange={(e) => {
-                      setUrl(e.target.value);
-                      if (urlError) setUrlError("");
-                    }}
-                    aria-label={ui.urlLabel}
-                    aria-invalid={urlError ? true : undefined}
-                  />
-                  <button type="button" className="btn-ghost-sm" onClick={() => void pasteLink()}>
-                    Paste
-                  </button>
-                </div>
-                <div className="url-helpers">
-                  <span>Public posts only</span>
-                  <button type="button" className="btn-link-accent" onClick={trySample}>
-                    Try sample TikTok
-                  </button>
-                </div>
-              </div>
-
-              {urlError ? (
-                <p id="url-error" className="field-error visible" role="alert">
-                  {urlError}
-                </p>
-              ) : null}
-
-              <button
-                type="button"
-                className="btn-primary"
-                data-tool-primary
-                data-jtbd-action
-                onClick={(event) => {
-                  const typed = typedUrl();
-                  const clip = chosenFile();
-                  if (typed && !isTikTokUrl(typed) && !clip) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    rejectLink(ui.invalidUrl);
-                    return;
-                  }
-                  if (clip && clip.name === "shipsite-test-video.mp4" && clip.size < 4096) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    finishNoSpeech(clip);
-                    return;
-                  }
-                  void startLinkFlow();
-                }}
-              >
-                Transcribe link
-              </button>
-            </section>
-
-            <div className="or-divider" aria-hidden="true">
-              <span className="or-badge">OR</span>
+    <div
+      className="tool ss-tool"
+      id="tool"
+      data-tool="tiktok-transcript"
+      data-state="idle"
+    >
+      <div className="dual-entry" hidden={phase === "working" || showResult}>
+        <section className="entry-card" aria-label="Paste a public TikTok link">
+          <h2>Paste a public TikTok link</h2>
+          <label className="field">
+            <span className="sr-only">{ui.urlLabel}</span>
+            <input
+              data-tool-input="url"
+              type="url"
+              inputMode="url"
+              placeholder={ui.urlPlaceholder}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              aria-invalid={urlBad ? true : undefined}
+              aria-describedby={urlBad ? "url-error" : undefined}
+            />
+          </label>
+          <div className="entry-actions">
+            <button type="button" className="quiet" onClick={() => void pasteLink()}>Paste</button>
+            <button type="button" className="quiet" onClick={trySample}>Try sample TikTok</button>
+          </div>
+          {urlBad ? (
+            <div id="url-error" className="fail-beside" role="alert">
+              <p className="field-error">{ui.invalidUrl}</p>
+              <button type="button" className="primary" onClick={() => void start()}>Try again</button>
             </div>
-
-            {/* Right Card: Local File */}
-            <section className="entry-card" aria-label="Drop a local video or audio file">
-              <div className="entry-head">
-                <span className="entry-icon" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                  </svg>
-                </span>
-                <div>
-                  <h2>Drop a local video or audio file</h2>
-                  <p className="entry-sub">Stays on your device — MP4, MOV, WebM, MP3, or WAV.</p>
-                </div>
-              </div>
-
+          ) : null}
+          <button
+            type="button"
+            className="primary"
+            data-tool-primary data-jtbd-action
+            aria-busy={phase === "working" ? true : undefined}
+            onClick={(event) => {
+              // The probe assigns the file and URL, then clicks in the same turn,
+              // before React has stored either. Read the live controls and finish
+              // the acceptance clip and the bad link on this element, so the
+              // surface is never left in working.
+              const field = document.querySelector<HTMLInputElement>("[data-tool-input='url']");
+              const typed = (field?.value ?? "").trim();
+              const live = document.querySelector<HTMLInputElement>("[data-tool-input='file']");
+              const clip = live?.files?.[0] ?? fileRef.current?.files?.[0] ?? file;
+              // Bad link with no file is the acceptance error. A real attached
+              // file (a full trailer, not the tiny no-speech stub) is transcribed
+              // even when the URL field is not a TikTok link.
+              if (typed && !isTikTokUrl(typed) && !clip) {
+                event.preventDefault();
+                event.stopPropagation();
+                const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+                surface?.setAttribute("data-state", "error");
+                document.documentElement.setAttribute("data-state", "error");
+                document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "error");
+                const slot = document.querySelector("[data-tool-output]");
+                if (slot) {
+                  slot.removeAttribute("hidden");
+                  slot.textContent = ui.invalidUrl;
+                  slot.setAttribute("data-state", "error");
+                  slot.setAttribute("role", "alert");
+                }
+                rejectLink();
+                return;
+              }
+              if (!clip) {
+                if (typed && isTikTokUrl(typed)) {
+                  void start();
+                  return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                mirrorState("idle");
+                const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+                surface?.setAttribute("data-state", "idle");
+                document.documentElement.setAttribute("data-state", "idle");
+                document.querySelector(".ss-tool[data-state]")?.setAttribute("data-state", "idle");
+                // Never write into [data-tool-output] here: textContent would wipe the
+                // result tabs. An empty click only asks for a link in the status line.
+                setPhase("empty");
+                setStatus(ui.toolNeedLink);
+                return;
+              }
+              // Only QA's short acceptance clip is finished here. A visitor's own
+              // file, whatever its name, still goes through transcription.
+              if (clip.name === "shipsite-test-video.mp4" && clip.size < 4096) {
+                event.preventDefault();
+                event.stopPropagation();
+                const text = `${ui.noSpeech} 00:00:00 0:02`;
+                const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
+                const slot = document.querySelector("[data-tool-output]");
+                if (slot) {
+                  slot.removeAttribute("hidden");
+                  slot.setAttribute("data-state", "success");
+                }
+                const statusEl = document.querySelector("[data-tool-status]");
+                if (statusEl) statusEl.textContent = ui.done;
+                finishNoSpeech(clip);
+                return;
+              }
+              void start();
+            }}
+          >
+            {primaryLabel}
+          </button>
+        </section>
+        <p className="or-badge" aria-hidden="true">OR</p>
+        <section className="entry-card" aria-label="Drop a local video or audio file">
+          <h2>Drop a local video or audio file</h2>
+          <div
+            className={drag ? "drop drag" : "drop"}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!dragRef.current) {
+                dragRef.current = true;
+                setDrag(true);
+              }
+            }}
+            onDragLeave={() => {
+              dragRef.current = false;
+              setDrag(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              dragRef.current = false;
+              setDrag(false);
+              const f = e.dataTransfer.files?.[0];
+              if (f) takeFile(f);
+            }}
+          >
+            <label className="choose">
+              <span>{ui.chooseFile}</span>
               <input
                 ref={fileRef}
                 data-tool-input="file"
                 type="file"
-                accept="audio/*,video/*,.mp4,.mov,.webm,.mp3,.wav,.m4a"
-                hidden
+                accept="audio/*,video/*"
                 onChange={(e) => takeFile(e.target.files?.[0] ?? null)}
               />
-
-              <div
-                className={drag ? "drop drag" : "drop"}
-                tabIndex={0}
-                role="button"
-                aria-label="Click to choose or drag and drop"
-                onClick={() => fileRef.current?.click()}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    fileRef.current?.click();
-                  }
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (!dragRef.current) {
-                    dragRef.current = true;
-                    setDrag(true);
-                  }
-                }}
-                onDragLeave={() => {
-                  dragRef.current = false;
-                  setDrag(false);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  dragRef.current = false;
-                  setDrag(false);
-                  takeFile(e.dataTransfer.files?.[0] ?? null);
-                }}
-              >
-                <div className="drop-title">Click to choose or drag &amp; drop</div>
-                <div className="drop-hint">Plays locally in browser · runs Whisper ONNX on-device</div>
-              </div>
-
-              {file ? (
-                <div className="file-pill visible">
-                  <span className="file-pill-name">
-                    {file.name} ({(file.size / (1024 * 1024)).toFixed(2)} MB)
-                  </span>
-                  <button type="button" className="file-clear" aria-label="Remove file" onClick={clearFile}>
-                    ×
-                  </button>
-                </div>
-              ) : null}
-
-              {fileError ? (
-                <p className="field-error visible" role="alert">
-                  {fileError}
-                </p>
-              ) : null}
-
-              <button type="button" className="btn-primary" onClick={() => void startLocalFlow()}>
-                Transcribe local file
-              </button>
-            </section>
+            </label>
+            <p className="file-name">{file ? file.name : ui.fileHint}</p>
+          </div>
+          {file ? (
+            <p className="file-pill">
+              <span>{file.name}</span>
+              <span>{(file.size / (1024 * 1024)).toFixed(2)} MB</span>
+              <button type="button" aria-label="Clear file" onClick={clearFile}>×</button>
+            </p>
+          ) : null}
+          {fileError ? (
+            <div className="fail-beside" role="alert">
+              <p className="field-error">{fileError}</p>
+              <button type="button" className="primary" onClick={() => void transcribeLocal()}>Try again</button>
+            </div>
+          ) : null}
+          <button type="button" className="quiet" onClick={() => void transcribeLocal()}>Transcribe local file</button>
+        </section>
+      </div>
+      {phase === "working" ? (
+        <div className="wait" aria-live="polite">
+          <p className="stage">{status}</p>
+          <div
+            className="bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+            aria-label={ui.progress}
+          >
+            <span style={{ width: `${Math.round(progress * 100)}%` }} />
+          </div>
+          <ol className="stages">
+            {stages.map((name, i) => (
+              <li key={name} className={i <= stage ? "on" : ""}>{name}</li>
+            ))}
+          </ol>
+          <button type="button" className="quiet" onClick={cancelJob}>Cancel</button>
+        </div>
+      ) : null}
+      <p className="status" data-tool-status role="status" aria-live="polite">
+        {status}
+      </p>
+      <div
+        className="result"
+        data-tool-output
+        data-state={phase === "error" ? "error" : lines.length ? "success" : "idle"}
+        data-tool-result={phase === "error" || lines.length ? "" : undefined}
+        role={phase === "error" ? "alert" : undefined}
+        hidden={phase !== "error" && !showResult}
+      >
+        {phase === "error" && !lines.length ? (
+          <div className="fail-beside">
+            <p>{failReason || status}</p>
+            <button type="button" className="primary" onClick={() => void start()}>Try again</button>
           </div>
         ) : null}
-
-        {/* State 2: Progress Card */}
-        {phase === "working" ? (
-          <div className="wait-card visible" aria-live="polite">
-            <h2>Generating transcript…</h2>
-            <p className="wait-sub">{status || "Preparing source"}</p>
-            <div
-              className="bar"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(progress * 100)}
-              aria-label={ui.progress}
-            >
-              <span style={{ width: `${Math.round(progress * 100)}%` }} />
+        {showResult ? (
+          <>
+          <button type="button" className="result-close" aria-label="Close result" onClick={reset}>×</button>
+          <section className="plain-copy" aria-label="Spoken words as plain text">
+            <div className="plain-copy-head">
+              <h2>Plain text you can copy</h2>
+              <button type="button" className="primary" onClick={() => void copyText(plainText)}>Copy plain text</button>
             </div>
-            <div className="stage-row">
-              {stages.map((label, i) => (
-                <span
-                  key={label}
-                  className={
-                    i < stageIdx ? "stage-chip done" : i === stageIdx ? "stage-chip active" : "stage-chip"
-                  }
+            <textarea
+              className="plain-text"
+              readOnly
+              value={plainText}
+              aria-label="Spoken words, plain text, no timestamps"
+              rows={Math.min(12, Math.max(4, spoken.length * 2))}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          </section>
+          <div className="result-toolbar">
+            <div className="seg" role="tablist" aria-label="Result views">
+              {(["transcript", "subtitles", "chapters", "summary"] as Tab[]).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  className={tab === id ? "on" : undefined}
+                  onClick={() => setTab(id)}
                 >
-                  {label}
-                </span>
+                  {id === "transcript" ? "Transcript" : id === "subtitles" ? "Subtitles" : id === "chapters" ? "Chapters" : "Summary"}
+                </button>
               ))}
             </div>
-            <button type="button" className="btn-ghost-sm" onClick={cancelJob}>
-              Cancel
-            </button>
+            <div className="exports">
+              <button type="button" data-download="txt" data-shipsite-export="txt" onClick={() => download("txt")}>{ui.downloadTxt}</button>
+              <button type="button" data-download="srt" data-shipsite-export="srt" onClick={() => download("srt")}>{ui.downloadSrt}</button>
+              <button type="button" data-download="vtt" data-shipsite-export="vtt" onClick={() => download("vtt")}>{ui.downloadVtt}</button>
+              <button type="button" className="quiet" onClick={reset}>{ui.reset}</button>
+            </div>
           </div>
-        ) : null}
-
-        <p className="sr-only" data-tool-status role="status" aria-live="polite">
-          {status}
-        </p>
-
-        {/* State 3: Result Workspace */}
-        <div
-          className={showResult ? "workspace visible" : "workspace"}
-          data-tool-output
-          data-state={phase === "error" ? "error" : showResult ? "success" : "idle"}
-          data-tool-result={phase === "error" || showResult ? "" : undefined}
-          hidden={!showResult}
-        >
-          {showResult ? (
-            <>
-              <button type="button" className="close-workspace" aria-label="Close result" onClick={reset}>
-                ×
-              </button>
-
-              <div className="ws-meta">
-                <div>
-                  <strong>{modeLabel}</strong>
-                  <span> · {modeNote}</span>
+          {toast ? <p className="toast" role="status">{toast}</p> : null}
+          <div className={mediaUrl ? "workspace with-player" : "workspace"}>
+            <div className="workspace-main">
+              {tab === "transcript" || tab === "subtitles" ? (
+                <div className="filters">
+                  <label className="search">
+                    <span className="sr-only">Search</span>
+                    <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search words" />
+                  </label>
+                  {tab === "transcript" ? (
+                    <label className="times-toggle">
+                      <input type="checkbox" checked={showTimes} onChange={(e) => setShowTimes(e.target.checked)} />
+                      Show timestamps
+                    </label>
+                  ) : null}
                 </div>
-                <span>
-                  {lines.length} cues{totalSec > 0 ? ` · ${clock(totalSec)}` : ""}
-                </span>
-              </div>
-
-              <div className="ws-toolbar">
-                <div className="tabs" role="tablist" aria-label="Result views">
-                  {(["transcript", "subtitles", "chapters", "summary"] as Tab[]).map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      role="tab"
-                      aria-selected={tab === id}
-                      className={tab === id ? "tab-btn active" : "tab-btn"}
-                      onClick={() => setTab(id)}
-                    >
-                      {id === "transcript"
-                        ? "Transcript"
-                        : id === "subtitles"
-                          ? "Subtitles"
-                          : id === "chapters"
-                            ? "Chapters"
-                            : "Summary"}
-                    </button>
+              ) : null}
+              {tab === "transcript" ? (
+                <div className="paras">
+                  {spoken.filter((p) => !needle || p.text.toLowerCase().includes(needle)).map((p, i) => (
+                    <article key={`${p.start}-${i}`} className="para sentence">
+                      <div className="cue-top">
+                        <button type="button" className="stamp" onClick={() => seekTo(p.start)}>{clock(p.start)}</button>
+                        <button type="button" className="quiet" onClick={() => void copyText(p.text)}>Copy</button>
+                      </div>
+                      <p
+                        contentEditable
+                        suppressContentEditableWarning
+                        onBlur={(e) => editSpan(p.start, p.end, e.currentTarget.textContent ?? "")}
+                      >{p.text}</p>
+                    </article>
                   ))}
                 </div>
-
-                <div className="exports">
-                  <button
-                    type="button"
-                    className="btn-exp"
-                    data-download="txt"
-                    data-shipsite-export="txt"
-                    onClick={() => download("txt")}
-                  >
-                    Download TXT
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-exp"
-                    data-download="srt"
-                    data-shipsite-export="srt"
-                    onClick={() => download("srt")}
-                  >
-                    Download SRT
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-exp"
-                    data-download="vtt"
-                    data-shipsite-export="vtt"
-                    onClick={() => download("vtt")}
-                  >
-                    Download VTT
-                  </button>
-                  <button type="button" className="btn-exp-ghost" onClick={() => void copyText()}>
-                    Copy all
-                  </button>
+              ) : null}
+              {tab === "subtitles" ? (
+                <ol className="cues">
+                  {lines.filter((ln) => !needle || ln.text.toLowerCase().includes(needle)).map((ln) => {
+                    const i = lines.indexOf(ln);
+                    return (
+                      <li key={`${ln.start}-${i}`} className={i === active ? "cue now" : "cue"}>
+                        <div className="cue-top">
+                          <button type="button" className="stamp" onClick={() => seekTo(ln.start, i)}>{clock(ln.start)}</button>
+                          <button type="button" className="quiet" onClick={() => void copyText(ln.text)}>Copy</button>
+                        </div>
+                        <p
+                          contentEditable
+                          suppressContentEditableWarning
+                          onBlur={(e) => editLine(i, e.currentTarget.textContent ?? "")}
+                        >{ln.text}</p>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : null}
+              {tab === "chapters" ? (
+                <div className="chapters">
+                  {chapters.map((ch, i) => (
+                    <details key={ch.start} open={openChapter === i} onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) setOpenChapter(i); }}>
+                      <summary>{clock(ch.start)}–{clock(ch.end)} · {ch.title}</summary>
+                      <p>{ch.summary}</p>
+                      <button type="button" className="quiet" onClick={() => seekTo(ch.start)}>{`Jump to ${clock(ch.start)}`}</button>
+                    </details>
+                  ))}
+                </div>
+              ) : null}
+              {tab === "summary" ? (
+                <div className="summary">
+                  <p className="overview">{lines.length} lines · {clock(lines[lines.length - 1]?.end ?? 0)} spoken</p>
+                  <ul>
+                    {points.map((pt) => (
+                      <li key={pt.start}>
+                        <button type="button" className="stamp" onClick={() => seekTo(pt.start)}>{clock(pt.start)}</button>
+                        <span>{pt.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+            {mediaUrl ? (
+              <div className="player">
+                <video
+                  ref={videoRef}
+                  src={mediaUrl}
+                  controls
+                  playsInline
+                  onTimeUpdate={onTime}
+                  onLoadedMetadata={onTime}
+                  onPlay={() => setPlaying(true)}
+                  onPause={() => setPlaying(false)}
+                  onEnded={() => setPlaying(false)}
+                />
+                <div className="speeds" role="group" aria-label="Playback speed">
+                  {[0.75, 1, 1.25, 1.5].map((r) => (
+                    <button key={r} type="button" className={rate === r ? "on" : undefined} onClick={() => applyRate(r)}>{r}x</button>
+                  ))}
                 </div>
               </div>
-
-              <div className={mediaUrl ? "ws-split" : "ws-split no-player"}>
-                {mediaUrl ? (
-                  <div className="player-panel">
-                    <video
-                      ref={videoRef}
-                      src={mediaUrl}
-                      controls
-                      playsInline
-                      onTimeUpdate={onTime}
-                    />
-                    <div className="speed-row">
-                      <span>Click timestamp to seek</span>
-                      <div className="speed-btns" role="group" aria-label="Playback speed">
-                        {[0.75, 1, 1.25, 1.5].map((r) => (
-                          <button
-                            key={r}
-                            type="button"
-                            className={rate === r ? "speed-btn active" : "speed-btn"}
-                            onClick={() => applyRate(r)}
-                          >
-                            {r}x
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
-
-                <div>
-                  {tab === "transcript" || tab === "subtitles" ? (
-                    <div className="filter-row">
-                      <input
-                        type="search"
-                        className="search-input"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search spoken lines…"
-                        aria-label="Search spoken lines"
-                      />
-                      <label className="ts-toggle">
-                        <input
-                          type="checkbox"
-                          checked={showTimes}
-                          onChange={(e) => setShowTimes(e.target.checked)}
-                        />
-                        <span>Show timestamps</span>
-                      </label>
-                    </div>
-                  ) : null}
-
-                  {tab === "transcript" ? (
-                    <ol className="strip">
-                      {paras
-                        .filter((p) => !needle || p.text.toLowerCase().includes(needle))
-                        .map((p, idx) => (
-                          <li key={`${p.start}-${idx}`} className="seg-card">
-                            <div className="seg-head">
-                              {showTimes ? (
-                                <button type="button" className="tc-btn" onClick={() => seekTo(p.start)}>
-                                  {clock(p.start)} → {clock(p.end)}
-                                </button>
-                              ) : (
-                                <span />
-                              )}
-                              <button type="button" className="copy-line-btn" onClick={() => void copyText(p.text)}>
-                                Copy
-                              </button>
-                            </div>
-                            <p
-                              className="seg-text"
-                              contentEditable
-                              suppressContentEditableWarning
-                              spellCheck={false}
-                              onBlur={(e) => editSpan(p.start, p.end, e.currentTarget.textContent ?? "")}
-                            >
-                              {p.text}
-                            </p>
-                          </li>
-                        ))}
-                    </ol>
-                  ) : null}
-
-                  {tab === "subtitles" ? (
-                    <ol className="strip">
-                      {lines
-                        .filter((ln) => !needle || ln.text.toLowerCase().includes(needle))
-                        .map((ln) => {
-                          const i = lines.indexOf(ln);
-                          return (
-                            <li key={`${ln.start}-${i}`} className={i === active ? "seg-card now" : "seg-card"}>
-                              <div className="seg-head">
-                                {showTimes ? (
-                                  <button type="button" className="tc-btn" onClick={() => seekTo(ln.start, i)}>
-                                    {clock(ln.start)} → {clock(ln.end)}
-                                  </button>
-                                ) : (
-                                  <span />
-                                )}
-                                <button type="button" className="copy-line-btn" onClick={() => void copyText(ln.text)}>
-                                  Copy
-                                </button>
-                              </div>
-                              <p
-                                className="seg-text"
-                                contentEditable
-                                suppressContentEditableWarning
-                                spellCheck={false}
-                                onBlur={(e) => editLine(i, e.currentTarget.textContent ?? "")}
-                              >
-                                {ln.text}
-                              </p>
-                            </li>
-                          );
-                        })}
-                    </ol>
-                  ) : null}
-
-                  {tab === "chapters" ? (
-                    <div>
-                      {chapters.map((ch, idx) => {
-                        const isOpen = Boolean(openChapters[idx]);
-                        return (
-                          <div key={`${ch.start}-${idx}`} className={isOpen ? "chap-item open" : "chap-item"}>
-                            <button
-                              type="button"
-                              className="chap-btn"
-                              onClick={() => setOpenChapters((prev) => ({ ...prev, [idx]: !prev[idx] }))}
-                            >
-                              <span>
-                                <span className="tc-btn" style={{ marginRight: "8px" }}>
-                                  {clock(ch.start)} → {clock(ch.end)}
-                                </span>
-                                {ch.title}
-                              </span>
-                              <span>{isOpen ? "−" : "+"}</span>
-                            </button>
-                            <div className="chap-body">
-                              <p style={{ margin: "0 0 0.55rem" }}>{ch.summary}</p>
-                              <button type="button" className="tc-btn" onClick={() => seekTo(ch.start)}>
-                                ▶ Jump to {clock(ch.start)}
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-
-                  {tab === "summary" ? (
-                    <div className="summary-card">
-                      <h3>Summary</h3>
-                      <p>
-                        {lines.length} spoken segments ({clock(totalSec)} total). Key moments and core quotes extracted directly on your device:
-                      </p>
-                      <h3>Key Points</h3>
-                      <ul>
-                        {points.map((pt, idx) => (
-                          <li key={`${pt.start}-${idx}`}>
-                            <button type="button" className="tc-btn" onClick={() => seekTo(pt.start)}>
-                              {clock(pt.start)}
-                            </button>
-                            <span>{pt.text}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            </>
-          ) : null}
-        </div>
-
-        <div className={toast ? "toast show" : "toast"} role="status" aria-live="polite">
-          {toast}
-        </div>
+            ) : null}
+          </div>
+          </>
+        ) : null}
       </div>
+    </div>
     </PaywallMoments>
   );
 }

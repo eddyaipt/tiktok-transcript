@@ -275,7 +275,7 @@
       "copyContractRef": "copy:c870335445b99f0f655a8b8f003472ff2676b42a2d1ce56c0e53a96090bd63ec",
       "verdict": "not_applicable",
       "publicExposure": true,
-      "lastModified": "2026-12-08"
+      "lastModified": "2026-12-12"
     },
     {
       "path": "/refund/",

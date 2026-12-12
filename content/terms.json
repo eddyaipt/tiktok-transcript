@@ -35,6 +35,29 @@
       ]
     },
     {
+      "id": "violations",
+      "title": "User Violations, Enforcement & Termination",
+      "body": "If you break these terms, Tiktok Transcript may limit, suspend, or end your use, and may remove related content. Serious abuse, fraud, an infringement complaint, or a safety risk can be stopped at once.",
+      "items": [
+        {
+          "title": "What counts as a violation",
+          "body": "A violation includes transcribing speech you have no right to process, presenting this site or a file it generates as a TikTok or ByteDance product, and abusing paid minutes, a pack, or an account (including sharing a paid account or trying to get around limits)."
+        },
+        {
+          "title": "What we may do",
+          "body": "We may delete or clear the related cloud jobs and content, limit or throttle use, and suspend or end the account and any paid subscription."
+        },
+        {
+          "title": "Notice before we act",
+          "body": "We usually email the account address, or send a message in the site, before we limit, suspend, or delete. If the issue is serious abuse, fraud, an infringement complaint, or a safety risk, we may act at once and tell you as soon as we can afterward."
+        },
+        {
+          "title": "When we end the service",
+          "body": "If we end the service for a reason other than your violation, we refund the unused share of any prepaid period. You can ask us to delete your account at any time by emailing hello@tiktoktranscript.net."
+        }
+      ]
+    },
+    {
       "id": "paid-use",
       "title": "Paid plans",
       "body": "Cloud audio minutes are sold only on a plan. Prices, periods, and the one-time pack are on [pricing](/pricing/).",
