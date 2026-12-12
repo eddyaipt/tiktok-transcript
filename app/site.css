@@ -172,6 +172,11 @@ img { max-width: 100%; }
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 1rem;
   align-items: stretch;
+  /* One visible card holding the whole tool (finding: the 6 controls sat in no box) */
+  background: var(--surface-alt);
+  border: 1px solid #6ea8a4;
+  border-radius: 18px;
+  padding: 1.25rem;
 }
 .entry-card {
   background: var(--surface);
@@ -220,23 +225,25 @@ img { max-width: 100%; }
 /* Unified URL Field Wrap */
 .field-wrap {
   background: var(--surface-alt);
-  border: 2px solid #6ea8a4;
-  border-radius: var(--radius-control);
   padding: 0.55rem 0.75rem;
-  transition: border-color 0.15s;
 }
-.field-wrap:focus-within { border-color: var(--accent); }
+/* The framed control is the input itself; the wrap keeps the dark fill and the helpers */
+.field-wrap:focus-within .url-input { border-color: var(--accent); }
 .url-row { display: flex; align-items: center; gap: 0.5rem; }
 .url-input {
   width: 100%;
   min-width: 0;
-  border: 0;
+  /* 6.1:1 against the #0e2a2f fill it sits on (WCAG 1.4.11 field edge) */
+  border: 2px solid #6ea8a4;
+  border-radius: var(--radius-control);
   outline: none;
   background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 0.95rem;
-  min-height: 34px;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  transition: border-color 0.15s;
 }
 .url-input::placeholder { color: #8da6a1; }
 .url-helpers {
@@ -257,7 +264,7 @@ img { max-width: 100%; }
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 0.28rem 0.65rem;
-  min-height: 30px;
+  min-height: 40px;
   font: inherit;
   font-size: 0.78rem;
   font-weight: 600;
@@ -268,7 +275,9 @@ img { max-width: 100%; }
   background: none;
   border: 0;
   padding: 0;
-  min-height: auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--accent);
   font: inherit;
   font-size: 0.8rem;
