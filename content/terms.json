@@ -76,11 +76,34 @@
         },
         {
           "title": "Cancel and refund",
-          "body": "How to cancel, and when a charge comes back, is on [refunds](/refund/)."
+          "body": "You may cancel anytime before your next renewal date; full details are below and on [refunds](/refund/)."
         },
         {
           "title": "Information",
           "body": "How information is handled is in the [privacy policy](/privacy/)."
+        }
+      ]
+    },
+    {
+      "id": "renewal-cancellation",
+      "title": "Automatic Renewal & Cancellation",
+      "body": "Paid subscription plans renew automatically at the end of each billing cycle unless you cancel beforehand. All payments are processed by Waffo Pancake as merchant of record.",
+      "items": [
+        {
+          "title": "Automatic renewal",
+          "body": "Creator ($9/month or $90/year) and Studio ($15/month or $150/year) are recurring subscriptions. Unless you cancel before the end of your current billing period, your subscription renews automatically for the same period and charges your selected payment method at the current plan rate. By subscribing, you authorize these recurring renewal charges. The 200 minutes pack ($19) is a one-time purchase and does not auto-renew."
+        },
+        {
+          "title": "How to cancel",
+          "body": "You can cancel anytime before the next billing date through Manage subscription in your signed-in account menu (via the billing portal at /api/pay/portal), or by emailing hello@tiktoktranscript.net or submitting a cancellation request through the [contact form](/contact/) with your account email."
+        },
+        {
+          "title": "After you cancel",
+          "body": "Canceling stops all future automatic renewal charges immediately. Your plan and remaining cloud minutes remain available until the end of the billing period you already paid for; partial periods are not refunded or cashed out. See [refunds](/refund/) for refund terms."
+        },
+        {
+          "title": "Payment processing",
+          "body": "Plan purchases and renewals are processed by Waffo Pancake. This site does not collect or store your payment card number."
         }
       ]
     }

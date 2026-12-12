@@ -550,8 +550,8 @@ async function api(request, env, url) {
     });
   }
   if (path === "/api/pay/status") {
-    const key = env.PAYMENT_SECRET_KEY || env.STRIPE_SECRET_KEY || "";
-    return json({ keysBound: Boolean(key), mode: String(key).startsWith("sk_live_") || String(key).startsWith("rk_live_") ? "live" : "test", project: env.SHIPSITE_PROJECT_ID ?? null, products: [] });
+    const key = env.PAYMENT_SECRET_KEY || "";
+    return json({ keysBound: Boolean(key), mode: env.SHIPSITE_ENVIRONMENT === "production" ? "live" : "test", provider: "waffo", project: env.SHIPSITE_PROJECT_ID ?? null, store: "STO_58GUJQx5f7olZ7p3w3C9BG", products: [] });
   }
   if (path === "/api/pay/checkout") {
     return new Response("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Plans are not on sale</title></head><body><main><h1>Plans are not on sale yet</h1><p>The free transcript on your device is available now. Paid plans open when checkout is connected.</p><p><a href=\"/\">Back to the transcript tool</a></p></main></body></html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
@@ -596,7 +596,7 @@ export default {
     // names an honest type and the 404 stays diagnosable as a 404.
     if (!headers.has("Content-Type")) headers.set("Content-Type", "text/plain; charset=utf-8");
     const preview = env.SHIPSITE_ENVIRONMENT === "preview";
-    headers.set("Content-Security-Policy", `base-uri 'self'; object-src 'none'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors ${preview ? "https://shipsite.ai https://www.shipsite.ai" : "'none'"}; form-action 'self' https://accounts.google.com https://connect.stripe.com`);
+    headers.set("Content-Security-Policy", `base-uri 'self'; object-src 'none'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors ${preview ? "https://shipsite.ai https://www.shipsite.ai" : "'none'"}; form-action 'self' https://accounts.google.com https://pancake.waffo.ai`);
     headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
     headers.set("X-Content-Type-Options", "nosniff");
     if (!preview) headers.set("X-Frame-Options", "DENY");

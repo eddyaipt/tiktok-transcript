@@ -22,7 +22,7 @@
         },
         {
           "title": "Payment",
-          "body": "Stripe processes a plan purchase. This site does not store your card number."
+          "body": "Waffo Pancake, our payment processor and merchant of record, processes plan purchases and subscription billing. This site does not store your card number."
         },
         {
           "title": "No sale",
