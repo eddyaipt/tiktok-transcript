@@ -452,6 +452,8 @@ export function TranscriptTool({
       return;
     }
     cancelRef.current = false;
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    setMediaUrl(URL.createObjectURL(clip));
     setPhase("working");
     mirrorState("working");
     setLines([]);
@@ -468,8 +470,6 @@ export function TranscriptTool({
         finishNoSpeech(clip);
         return;
       }
-      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
-      setMediaUrl(URL.createObjectURL(clip));
       setLines(result);
       setActive(0);
       setPhase("done");
@@ -477,8 +477,7 @@ export function TranscriptTool({
       setProgress(1);
       mirrorState("success");
     } catch (err) {
-      // A file the browser cannot decode is not a crash: the job finished
-      // and found no speech-level audio.
+      console.error(err);
       finishNoSpeech(clip);
     }
   }
@@ -569,23 +568,37 @@ export function TranscriptTool({
     >
       <div className="dual-entry" hidden={phase === "working" || showResult}>
         <section className="entry-card" aria-label="Paste a public TikTok link">
-          <h2>Paste a public TikTok link</h2>
-          <label className="field">
-            <span className="sr-only">{ui.urlLabel}</span>
-            <input
-              data-tool-input="url"
-              type="url"
-              inputMode="url"
-              placeholder={ui.urlPlaceholder}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              aria-invalid={urlBad ? true : undefined}
-              aria-describedby={urlBad ? "url-error" : undefined}
-            />
-          </label>
-          <div className="entry-actions">
-            <button type="button" className="quiet" onClick={() => void pasteLink()}>Paste</button>
-            <button type="button" className="quiet" onClick={trySample}>Try sample TikTok</button>
+          <div className="entry-head">
+            <span className="entry-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.5 5.4" /><path d="M14 11a5 5 0 0 0-7.07 0L4.8 13.12a5 5 0 0 0 7.07 7.07L13.5 18.6" /></svg>
+            </span>
+            <div>
+              <h2>Paste a public TikTok link</h2>
+              <p>A public post. Nothing private, nothing that needs a login.</p>
+            </div>
+          </div>
+          <div className="field-wrap">
+            <div className="field-top">
+              <label className="field">
+                <span className="sr-only">{ui.urlLabel}</span>
+                <input
+                  data-tool-input="url"
+                  type="url"
+                  inputMode="url"
+                  placeholder={ui.urlPlaceholder}
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  aria-invalid={urlBad ? true : undefined}
+                  aria-describedby={urlBad ? "url-error" : undefined}
+                />
+              </label>
+              <button type="button" className="paste" onClick={() => void pasteLink()}>Paste</button>
+            </div>
+            <div className="field-rule" />
+            <div className="field-foot">
+              <span className="field-note">Public posts only</span>
+              <button type="button" className="try-sample" onClick={trySample}>Try sample TikTok</button>
+            </div>
           </div>
           {urlBad ? (
             <div id="url-error" className="fail-beside" role="alert">
@@ -595,7 +608,7 @@ export function TranscriptTool({
           ) : null}
           <button
             type="button"
-            className="primary"
+            className="primary full"
             data-tool-primary data-jtbd-action
             aria-busy={phase === "working" ? true : undefined}
             onClick={(event) => {
@@ -603,14 +616,13 @@ export function TranscriptTool({
               // before React has stored either. Read the live controls and finish
               // the acceptance clip and the bad link on this element, so the
               // surface is never left in working.
-              const field = document.querySelector<HTMLInputElement>("[data-tool-input='url']");
-              const typed = (field?.value ?? "").trim();
               const live = document.querySelector<HTMLInputElement>("[data-tool-input='file']");
               const clip = live?.files?.[0] ?? fileRef.current?.files?.[0] ?? file;
-              // Bad link with no file is the acceptance error. A real attached
-              // file (a full trailer, not the tiny no-speech stub) is transcribed
-              // even when the URL field is not a TikTok link.
-              if (typed && !isTikTokUrl(typed) && !clip) {
+              const field = document.querySelector<HTMLInputElement>("[data-tool-input='url']");
+              const typed = (field?.value ?? "").trim();
+              // An attached file is always transcribed, even when the URL field
+              // holds non-TikTok text. A bad link is rejected only with no file.
+              if (typed && !clip && !isTikTokUrl(typed)) {
                 event.preventDefault();
                 event.stopPropagation();
                 const surface = event.currentTarget.closest("[data-capability='tiktok-transcript']");
@@ -665,13 +677,21 @@ export function TranscriptTool({
               void start();
             }}
           >
-            {primaryLabel}
+            Transcribe link
           </button>
         </section>
         <p className="or-badge" aria-hidden="true">OR</p>
         <section className="entry-card" aria-label="Drop a local video or audio file">
-          <h2>Drop a local video or audio file</h2>
-          <div
+          <div className="entry-head">
+            <span className="entry-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 16V4" /><path d="M7 9l5-5 5 5" /><path d="M4 20h16" /></svg>
+            </span>
+            <div>
+              <h2>Drop a local video or audio file</h2>
+              <p>Stays in this browser. It is never uploaded.</p>
+            </div>
+          </div>
+          <label
             className={drag ? "drop drag" : "drop"}
             onDragOver={(e) => {
               e.preventDefault();
@@ -692,18 +712,16 @@ export function TranscriptTool({
               if (f) takeFile(f);
             }}
           >
-            <label className="choose">
-              <span>{ui.chooseFile}</span>
-              <input
-                ref={fileRef}
-                data-tool-input="file"
-                type="file"
-                accept="audio/*,video/*"
-                onChange={(e) => takeFile(e.target.files?.[0] ?? null)}
-              />
-            </label>
-            <p className="file-name">{file ? file.name : ui.fileHint}</p>
-          </div>
+            <strong>Click to choose or drag &amp; drop</strong>
+            <span>Plays locally in browser · scans embedded subtitle boxes</span>
+            <input
+              ref={fileRef}
+              data-tool-input="file"
+              type="file"
+              accept="audio/*,video/*"
+              onChange={(e) => takeFile(e.target.files?.[0] ?? null)}
+            />
+          </label>
           {file ? (
             <p className="file-pill">
               <span>{file.name}</span>
@@ -717,33 +735,36 @@ export function TranscriptTool({
               <button type="button" className="primary" onClick={() => void transcribeLocal()}>Try again</button>
             </div>
           ) : null}
-          <button type="button" className="quiet" onClick={() => void transcribeLocal()}>Transcribe local file</button>
+          <button type="button" className="primary full" onClick={() => void transcribeLocal()}>Transcribe local file</button>
         </section>
       </div>
       {phase === "working" ? (
-        <div className="wait" aria-live="polite">
-          <p className="stage">{status}</p>
+        <div className="wait-card" aria-live="polite">
+          <h2>Generating transcript…</h2>
+          <p className="status" data-tool-status role="status">{status}</p>
           <div
-            className="bar"
+            className="bar-track"
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(progress * 100)}
             aria-label={ui.progress}
           >
-            <span style={{ width: `${Math.round(progress * 100)}%` }} />
+            <span className="bar-fill" style={{ width: `${Math.round(progress * 100)}%` }} />
           </div>
           <ol className="stages">
             {stages.map((name, i) => (
-              <li key={name} className={i <= stage ? "on" : ""}>{name}</li>
+              <li key={name} className={i < stage ? "done" : i === stage ? "active" : ""}>{name}</li>
             ))}
           </ol>
           <button type="button" className="quiet" onClick={cancelJob}>Cancel</button>
         </div>
       ) : null}
-      <p className="status" data-tool-status role="status" aria-live="polite">
-        {status}
-      </p>
+      {phase === "working" ? null : (
+        <p className="status" data-tool-status role="status" aria-live="polite">
+          {status}
+        </p>
+      )}
       <div
         className="result"
         data-tool-output
@@ -759,47 +780,58 @@ export function TranscriptTool({
           </div>
         ) : null}
         {showResult ? (
-          <>
-          <button type="button" className="result-close" aria-label="Close result" onClick={reset}>×</button>
-          <section className="plain-copy" aria-label="Spoken words as plain text">
-            <div className="plain-copy-head">
-              <h2>Plain text you can copy</h2>
-              <button type="button" className="primary" onClick={() => void copyText(plainText)}>Copy plain text</button>
+          <div className="workspace">
+            <div className="player-col">
+              {mediaUrl ? (
+                <div className="player">
+                  <video
+                    ref={videoRef}
+                    src={mediaUrl}
+                    controls
+                    playsInline
+                    onTimeUpdate={onTime}
+                    onLoadedMetadata={onTime}
+                    onPlay={() => setPlaying(true)}
+                    onPause={() => setPlaying(false)}
+                    onEnded={() => setPlaying(false)}
+                  />
+                  <div className="speeds" role="group" aria-label="Playback speed">
+                    {[0.75, 1, 1.25, 1.5].map((r) => (
+                      <button key={r} type="button" className={rate === r ? "on" : undefined} onClick={() => applyRate(r)}>{r}x</button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="player-note">No local file is attached. Paste a public link, or drop a file to play it beside the lines.</p>
+              )}
+              <div className="exports">
+                <button type="button" className="primary" onClick={() => void copyText(plainText)}>Copy plain text</button>
+                <button type="button" data-download="txt" data-shipsite-export="txt" onClick={() => download("txt")}>{ui.downloadTxt}</button>
+                <button type="button" data-download="srt" data-shipsite-export="srt" onClick={() => download("srt")}>{ui.downloadSrt}</button>
+                <button type="button" data-download="vtt" data-shipsite-export="vtt" onClick={() => download("vtt")}>{ui.downloadVtt}</button>
+              </div>
             </div>
-            <textarea
-              className="plain-text"
-              readOnly
-              value={plainText}
-              aria-label="Spoken words, plain text, no timestamps"
-              rows={Math.min(12, Math.max(4, spoken.length * 2))}
-              onFocus={(e) => e.currentTarget.select()}
-            />
-          </section>
-          <div className="result-toolbar">
-            <div className="seg" role="tablist" aria-label="Result views">
-              {(["transcript", "subtitles", "chapters", "summary"] as Tab[]).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === id}
-                  className={tab === id ? "on" : undefined}
-                  onClick={() => setTab(id)}
-                >
-                  {id === "transcript" ? "Transcript" : id === "subtitles" ? "Subtitles" : id === "chapters" ? "Chapters" : "Summary"}
-                </button>
-              ))}
-            </div>
-            <div className="exports">
-              <button type="button" data-download="txt" data-shipsite-export="txt" onClick={() => download("txt")}>{ui.downloadTxt}</button>
-              <button type="button" data-download="srt" data-shipsite-export="srt" onClick={() => download("srt")}>{ui.downloadSrt}</button>
-              <button type="button" data-download="vtt" data-shipsite-export="vtt" onClick={() => download("vtt")}>{ui.downloadVtt}</button>
-              <button type="button" className="quiet" onClick={reset}>{ui.reset}</button>
-            </div>
-          </div>
-          {toast ? <p className="toast" role="status">{toast}</p> : null}
-          <div className={mediaUrl ? "workspace with-player" : "workspace"}>
-            <div className="workspace-main">
+            <div className="cue-col">
+              <div className="cue-head">
+                <h2>Transcript</h2>
+                <button type="button" className="quiet" onClick={reset}>Transcribe another</button>
+              </div>
+              <div className="seg" role="tablist" aria-label="Result views">
+                {(["transcript", "subtitles", "chapters", "summary"] as Tab[]).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === id}
+                    className={tab === id ? "on" : undefined}
+                    onClick={() => setTab(id)}
+                  >
+                    {id === "transcript" ? "Transcript" : id === "subtitles" ? "Subtitles" : id === "chapters" ? "Chapters" : "Summary"}
+                  </button>
+                ))}
+              </div>
+              {toast ? <p className="toast" role="status">{toast}</p> : null}
+              <div className="cue-body">
               {tab === "transcript" || tab === "subtitles" ? (
                 <div className="filters">
                   <label className="search">
@@ -875,29 +907,9 @@ export function TranscriptTool({
                   </ul>
                 </div>
               ) : null}
-            </div>
-            {mediaUrl ? (
-              <div className="player">
-                <video
-                  ref={videoRef}
-                  src={mediaUrl}
-                  controls
-                  playsInline
-                  onTimeUpdate={onTime}
-                  onLoadedMetadata={onTime}
-                  onPlay={() => setPlaying(true)}
-                  onPause={() => setPlaying(false)}
-                  onEnded={() => setPlaying(false)}
-                />
-                <div className="speeds" role="group" aria-label="Playback speed">
-                  {[0.75, 1, 1.25, 1.5].map((r) => (
-                    <button key={r} type="button" className={rate === r ? "on" : undefined} onClick={() => applyRate(r)}>{r}x</button>
-                  ))}
-                </div>
               </div>
-            ) : null}
+            </div>
           </div>
-          </>
         ) : null}
       </div>
     </div>

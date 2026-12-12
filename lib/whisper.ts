@@ -4,70 +4,78 @@ type Progress = { ratio: number; detail: string };
 
 type Chunk = { text?: string; timestamp?: [number, number | null] };
 
-type Asr = (audio: Float32Array, opts: Record<string, unknown>) => Promise<{ text?: string; chunks?: Chunk[] }>;
+type WorkerReply = {
+  id?: number;
+  ok?: boolean;
+  type?: string;
+  error?: string;
+  result?: { text?: string; chunks?: Chunk[] };
+};
 
-let pipelinePromise: Promise<Asr> | null = null;
+const SLICE_SAMPLES = 16000 * 115;
+const WORKER_URL = "/__shipsite/media/worker.mjs";
 
-/**
- * The merged decoder is 30 MB, over the 25 MB static-file limit, so the build
- * stores it as parts. Rejoin them and answer the local model fetch from memory.
- */
-async function installDecoder(): Promise<void> {
-  const metaRes = await fetch("/runtime/whisper/Xenova/whisper-tiny.en/onnx/decoder.json");
-  if (!metaRes.ok) throw new Error("decoder_manifest");
-  const meta = (await metaRes.json()) as { parts: string[] };
-  const chunks = await Promise.all(
-    meta.parts.map(async (name) => {
-      const res = await fetch(`/runtime/whisper/Xenova/whisper-tiny.en/onnx/${name}`);
-      if (!res.ok) throw new Error("decoder_part");
-      return new Uint8Array(await res.arrayBuffer());
-    }),
-  );
-  const total = chunks.reduce((n, c) => n + c.byteLength, 0);
-  const joined = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    joined.set(chunk, offset);
-    offset += chunk.byteLength;
+let workerSingleton: Worker | null = null;
+let loaded = false;
+let nextId = 1;
+
+function worker(): Worker {
+  if (!workerSingleton) {
+    workerSingleton = new Worker(WORKER_URL, { type: "module" });
   }
-  const original = globalThis.fetch.bind(globalThis);
-  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (href.includes("decoder_model_merged_quantized.onnx")) {
-      return new Response(joined, { status: 200, headers: { "content-type": "application/octet-stream" } });
-    }
-    return original(input, init);
-  };
+  return workerSingleton;
 }
 
-async function loadPipeline(): Promise<Asr> {
-  if (pipelinePromise) return pipelinePromise;
-  pipelinePromise = (async () => {
-    const t = await import("@xenova/transformers");
-    t.env.allowRemoteModels = false;
-    t.env.allowLocalModels = true;
-    // A relative path, not an absolute URL: an http URL is treated as remote
-    // and refused when remote models are off.
-    t.env.localModelPath = "runtime/whisper/";
-    t.env.backends.onnx.wasm.wasmPaths = "/runtime/ort/";
-    t.env.backends.onnx.wasm.numThreads = 1;
-    await installDecoder();
-    const model = await t.WhisperForConditionalGeneration.from_pretrained("Xenova/whisper-tiny.en", {
-      quantized: true,
-    });
-    const tokenizer = await t.AutoTokenizer.from_pretrained("Xenova/whisper-tiny.en");
-    const processor = await t.AutoProcessor.from_pretrained("Xenova/whisper-tiny.en");
-    return new t.AutomaticSpeechRecognitionPipeline({
-      task: "automatic-speech-recognition",
-      model,
-      tokenizer,
-      processor,
-    }) as unknown as Asr;
-  })();
-  pipelinePromise.catch(() => {
-    pipelinePromise = null;
+function call(message: { type?: "load"; audio?: Float32Array }, timeoutMs: number): Promise<WorkerReply> {
+  const id = nextId++;
+  const w = worker();
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      w.removeEventListener("message", onMessage);
+      reject(new Error("Transcription timed out"));
+    }, timeoutMs);
+    function onMessage(event: MessageEvent<WorkerReply>) {
+      const data = event.data;
+      if (!data || data.id !== id) return;
+      if (data.type === "progress") return;
+      window.clearTimeout(timer);
+      w.removeEventListener("message", onMessage);
+      resolve(data);
+    }
+    w.addEventListener("message", onMessage);
+    const payload: { id: number; type?: "load"; audio?: Float32Array } = { id };
+    if (message.type) payload.type = message.type;
+    if (message.audio) payload.audio = message.audio;
+    w.postMessage(payload, message.audio ? [message.audio.buffer] : []);
   });
-  return pipelinePromise;
+}
+
+async function loadWorker(): Promise<void> {
+  if (loaded) return;
+  const reply = await call({ type: "load" }, 180_000);
+  if (reply.ok !== true || reply.type !== "loaded") {
+    throw new Error(reply.error || "Model failed to load");
+  }
+  loaded = true;
+}
+
+function linesFrom(reply: WorkerReply, offsetSec: number): { start: number; end: number; text: string }[] {
+  const chunks = reply.result?.chunks ?? [];
+  const lines = chunks
+    .map((c) => ({
+      start: (c.timestamp?.[0] ?? 0) + offsetSec,
+      end: (c.timestamp?.[1] ?? (c.timestamp?.[0] ?? 0) + 2) + offsetSec,
+      text: (c.text ?? "").replace(/\s+/g, " ").trim(),
+    }))
+    .filter((l) => l.text.length > 0);
+  if (!lines.length && (reply.result?.text ?? "").trim()) {
+    lines.push({
+      start: offsetSec,
+      end: offsetSec + 2,
+      text: (reply.result?.text ?? "").replace(/\s+/g, " ").trim(),
+    });
+  }
+  return lines;
 }
 
 /**
@@ -129,8 +137,8 @@ async function decodeToPcm(file: File): Promise<Float32Array> {
   const ctx = new Ctx();
   try {
     const raw = await file.arrayBuffer();
-  if (raw.byteLength < 12) throw new Error("no_audio");
-  const decoded = await ctx.decodeAudioData(raw.slice(0));
+    if (raw.byteLength < 12) throw new Error("no_audio");
+    const decoded = await ctx.decodeAudioData(raw.slice(0));
     const length = Math.max(1, Math.ceil(decoded.duration * rate));
     const offline = new OfflineAudioContext(1, length, rate);
     const source = offline.createBufferSource();
@@ -194,19 +202,18 @@ export async function transcribeMedia(file: File, onProgress: (p: Progress) => v
   onProgress({ ratio: 0.04, detail: "Reading the file" });
   const audio = await fileTo16k(file);
   onProgress({ ratio: 0.12, detail: "Loading the speech model" });
-  const pipe = await loadPipeline();
-  onProgress({ ratio: 0.3, detail: "Transcribing" });
-  const out = await pipe(audio, { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 });
-  const chunks = out.chunks ?? [];
-  const lines = chunks
-    .map((c) => ({
-      start: c.timestamp?.[0] ?? 0,
-      end: c.timestamp?.[1] ?? (c.timestamp?.[0] ?? 0) + 2,
-      text: (c.text ?? "").replace(/\s+/g, " ").trim(),
-    }))
-    .filter((l) => l.text.length > 0);
-  if (!lines.length && (out.text ?? "").trim()) {
-    lines.push({ start: 0, end: audio.length / 16000, text: (out.text ?? "").replace(/\s+/g, " ").trim() });
+  await loadWorker();
+  const sliceCount = Math.max(1, Math.ceil(audio.length / SLICE_SAMPLES));
+  const lines: { start: number; end: number; text: string }[] = [];
+  for (let i = 0; i < sliceCount; i++) {
+    const startSample = i * SLICE_SAMPLES;
+    const slice = audio.subarray(startSample, Math.min(audio.length, startSample + SLICE_SAMPLES));
+    const copy = new Float32Array(slice);
+    onProgress({ ratio: 0.3 + (0.65 * i) / sliceCount, detail: "Transcribing" });
+    const reply = await call({ audio: copy }, 180_000);
+    if (reply.ok === false && reply.error === "No speech detected") continue;
+    if (reply.ok === false) throw new Error(reply.error || "Transcription failed");
+    lines.push(...linesFrom(reply, startSample / 16000));
   }
   onProgress({ ratio: 1, detail: "Done" });
   return lines;
