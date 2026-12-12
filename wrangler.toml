@@ -22,6 +22,7 @@ binding = "CF_VERSION_METADATA"
 SHIPSITE_PROJECT_ID = "prj_1a943c89-875"
 NEXT_PUBLIC_SITE_URL = "https://prj-1a943c89-875-tiktok-transcri.shipsite-preview.dev"
 SHIPSITE_ENVIRONMENT = "production"
+WAFFO_STORE_ID = "STO_58GUJQx5f7olZ7p3w3C9BG"
 
 [env.preview]
 name = "shipsite-site-prj-1a943c89-875-tiktok-transcri-preview"
@@ -45,9 +46,15 @@ database_name = "tiktok-transcript-preview"
 database_id = "f09c9b15-dd18-42ff-bca3-76df840cf1a1"
 
 [env.preview.vars]
-NEXT_PUBLIC_SITE_URL = "https://prj-1a943c89-875-tiktok-transcri.shipsite-preview.dev"
+NEXT_PUBLIC_SITE_URL = "https://shipsite-site-prj-1a943c89-875-tiktok-transcri-preview.eddyaipt.workers.dev"
 SHIPSITE_ENVIRONMENT = "preview"
 SHIPSITE_PROJECT_ID = "prj_1a943c89-875"
+WAFFO_STORE_ID = "STO_58GUJQx5f7olZ7p3w3C9BG"
+WAFFO_PRODUCT_CREATOR = "PROD_6l3FpzIsEb18e7oYDf9mo3"
+WAFFO_PRODUCT_CREATOR_ANNUAL = "PROD_3jpqjn9x1zryNTboFdV9RV"
+WAFFO_PRODUCT_STUDIO = "PROD_0YhI4jrUFInmajf6yjoimH"
+WAFFO_PRODUCT_STUDIO_ANNUAL = "PROD_3v8xmyKMLxXw0KA17nQTIM"
+WAFFO_PRODUCT_PACK_200 = "PROD_3nB0Cy4sekAQzwnEkvrxqJ"
 
 [env.production]
 name = "shipsite-site-prj-1a943c89-875-tiktok-transcri"
@@ -71,6 +78,12 @@ database_name = "tiktok-transcript-production"
 database_id = "28648aeb-1289-469f-9e16-4eb2a7b5f7fa"
 
 [env.production.vars]
-NEXT_PUBLIC_SITE_URL = "https://prj-1a943c89-875-tiktok-transcri.shipsite-preview.dev"
+NEXT_PUBLIC_SITE_URL = "https://tiktoktranscript.net"
 SHIPSITE_ENVIRONMENT = "production"
 SHIPSITE_PROJECT_ID = "prj_1a943c89-875"
+WAFFO_STORE_ID = "STO_58GUJQx5f7olZ7p3w3C9BG"
+WAFFO_PRODUCT_CREATOR = "PROD_4n3k57WAORFn4Rmnzm8u4B"
+WAFFO_PRODUCT_CREATOR_ANNUAL = "PROD_1nyWYOg5wXKpYury0R17UU"
+WAFFO_PRODUCT_STUDIO = "PROD_3iuEowIbf6naax29m9VCEh"
+WAFFO_PRODUCT_STUDIO_ANNUAL = "PROD_0ZTXByAD6KVLKrp1sz0rsy"
+WAFFO_PRODUCT_PACK_200 = "PROD_1hFiaZyQooPnZTRf5woxYR"

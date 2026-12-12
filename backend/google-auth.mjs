@@ -3,11 +3,14 @@
 // live in the site's D1 (shipsite_sessions). Free-first pages never link here;
 // the routes turn on by themselves once the client secrets are on the Worker.
 
+import { accountEntitlements } from "./waffo-payments.mjs";
+
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
 const GOOGLE_JWKS = "https://www.googleapis.com/oauth2/v3/certs";
 const GOOGLE_ISS = "https://accounts.google.com";
 const SESSION_COOKIE = "shipsite_session";
+const HINT_COOKIE = "shipsite_session_hint";
 const STATE_TTL_MS = 10 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -91,7 +94,9 @@ export function callbackUrl(requestUrl) {
 
 function safeReturn(value) {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/";
-  if (value.startsWith("/api/")) return "/";
+  if (value.startsWith("/api/") && !value.startsWith("/api/pay/checkout") && !value.startsWith("/api/pay/portal")) {
+    return "/";
+  }
   return value.slice(0, 512);
 }
 
@@ -111,6 +116,12 @@ function sessionCookie(token, requestUrl, maxAge) {
   return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax${secure}${age}`;
 }
 
+function hintCookie(value, requestUrl, maxAge) {
+  const secure = new URL(requestUrl).protocol === "https:" ? "; Secure" : "";
+  const age = maxAge > 0 ? `; Max-Age=${maxAge}` : "; Max-Age=0";
+  return `${HINT_COOKIE}=${encodeURIComponent(value)}; Path=/; SameSite=Lax${secure}${age}`;
+}
+
 async function ensureTables(env) {
   if (!env.DB) return;
   await env.DB.prepare(
@@ -119,6 +130,9 @@ async function ensureTables(env) {
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS shipsite_sessions_token_hash ON shipsite_sessions (token_hash)").run();
   await env.DB.prepare(
     "CREATE TABLE IF NOT EXISTS shipsite_oauth_state (state TEXT PRIMARY KEY, nonce_hash TEXT NOT NULL, nonce TEXT, mode TEXT NOT NULL, return_to TEXT, expires_at TEXT NOT NULL, created_at TEXT NOT NULL)",
+  ).run();
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS google_users (sub TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT, picture TEXT, updated_at TEXT NOT NULL)",
   ).run();
 }
 
@@ -148,14 +162,30 @@ async function issueSession(env, requestUrl, profile) {
   const tokenHash = await sha256hex(token);
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_TTL_MS);
+  const maxAge = Math.floor(SESSION_TTL_MS / 1000);
   await env.DB.prepare(
     "INSERT INTO shipsite_sessions (id, token_hash, user_sub, user_email, user_name, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
   )
     .bind(`ses_${crypto.randomUUID()}`, tokenHash, profile.sub, profile.email || null, profile.name || null, expires.toISOString(), now.toISOString())
     .run();
+  if (profile.email) {
+    await env.DB.prepare(
+      `INSERT INTO google_users (sub, email, name, picture, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(sub) DO UPDATE SET email = excluded.email, name = COALESCE(excluded.name, google_users.name), picture = COALESCE(excluded.picture, google_users.picture), updated_at = excluded.updated_at`,
+    )
+      .bind(profile.sub, profile.email.toLowerCase(), profile.name || null, profile.picture || null, now.toISOString())
+      .run()
+      .catch(() => null);
+  }
   const cutoff = now.toISOString();
   await env.DB.prepare("DELETE FROM shipsite_sessions WHERE expires_at < ?").bind(cutoff).run();
-  return { token, cookie: sessionCookie(token, requestUrl, Math.floor(SESSION_TTL_MS / 1000)), expires };
+  return {
+    token,
+    cookie: sessionCookie(token, requestUrl, maxAge),
+    hintCookie: hintCookie("1", requestUrl, maxAge),
+    expires,
+  };
 }
 
 export async function sessionFromRequest(request, env) {
@@ -177,8 +207,12 @@ function redirect(location, extraHeaders) {
   const headers = new Headers({ Location: location, "cache-control": "no-store" });
   if (extraHeaders) {
     for (const [k, v] of Object.entries(extraHeaders)) {
-      if (k.toLowerCase() === "set-cookie") headers.append("Set-Cookie", v);
-      else headers.set(k, v);
+      if (k.toLowerCase() === "set-cookie") {
+        const values = Array.isArray(v) ? v : [v];
+        for (const item of values) headers.append("Set-Cookie", item);
+      } else {
+        headers.set(k, v);
+      }
     }
   }
   return new Response(null, { status: 302, headers });
@@ -195,7 +229,9 @@ export async function startGoogle(request, env, url) {
   }
   const state = randomToken(24);
   const nonce = randomToken(24);
-  const returnTo = safeReturn(url.searchParams.get("next") || url.searchParams.get("return"));
+  const returnTo = safeReturn(
+    url.searchParams.get("returnTo") || url.searchParams.get("next") || url.searchParams.get("return"),
+  );
   const now = new Date();
   await saveState(env, {
     state,
@@ -293,6 +329,7 @@ export async function verifyIdToken(idToken, { audience, nonce }) {
     sub: String(payload.sub),
     email: typeof payload.email === "string" ? payload.email : "",
     name: typeof payload.name === "string" ? payload.name : "",
+    picture: typeof payload.picture === "string" && payload.picture.startsWith("https://") ? payload.picture : "",
     email_verified: Boolean(payload.email_verified),
   };
 }
@@ -391,25 +428,60 @@ export async function finishGoogle(request, env, url) {
       }
     }
     const session = await issueSession(env, request.url, profile);
-    return redirect(safeReturn(saved.return_to), { "set-cookie": session.cookie });
+    return redirect(safeReturn(saved.return_to), { "set-cookie": [session.cookie, session.hintCookie] });
   } catch (error) {
     console.warn(`google-auth-callback: ${error?.message ?? error}`);
     return failRedirect();
   }
 }
 
+export function authConfig(env) {
+  const mode = signInMode(env);
+  return new Response(JSON.stringify({ sign_in_ready: Boolean(mode), provider: mode ? "google" : null }), {
+    status: 200,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
 export async function authMe(request, env) {
   const session = await sessionFromRequest(request, env);
   if (!session) {
     return new Response(JSON.stringify({ signedIn: false }), {
-      status: 200,
+      status: 401,
       headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
     });
   }
-  return new Response(JSON.stringify({ signedIn: true, email: session.email, name: session.name, sub: session.sub }), {
-    status: 200,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-  });
+  let picture = null;
+  if (env.DB && session.sub) {
+    const row = await env.DB.prepare("SELECT picture FROM google_users WHERE sub = ? LIMIT 1")
+      .bind(session.sub)
+      .first()
+      .catch(() => null);
+    if (row && typeof row.picture === "string" && row.picture.startsWith("https://")) {
+      picture = row.picture;
+    }
+  }
+  const ent = await accountEntitlements(env, session.email);
+  return new Response(
+    JSON.stringify({
+      signedIn: true,
+      user: {
+        email: session.email || "",
+        name: session.name || null,
+        picture,
+      },
+      email: session.email,
+      name: session.name,
+      sub: session.sub,
+      plan: ent.plan,
+      subscription: ent.subscription,
+      minutes: ent.minutes,
+    }),
+    {
+      status: 200,
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    },
+  );
 }
 
 export async function authLogout(request, env) {
@@ -423,7 +495,9 @@ export async function authLogout(request, env) {
   }
   const headers = new Headers({ "cache-control": "no-store" });
   headers.append("Set-Cookie", sessionCookie("", request.url, 0));
+  headers.append("Set-Cookie", hintCookie("", request.url, 0));
   if (wantsJson(request)) {
+    headers.set("content-type", "application/json; charset=utf-8");
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
   }
   headers.set("Location", "/");

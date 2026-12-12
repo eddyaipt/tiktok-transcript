@@ -824,8 +824,8 @@
       "contact-message",
       "tiktok-transcript"
     ],
-    "authE2E": false,
-    "billingE2E": false,
+    "authE2E": true,
+    "billingE2E": true,
     "backendMode": "WORKER_REQUIRED"
   },
   "fontLinks": [
@@ -836,12 +836,6 @@
   "brandLogo": "/brand/logo.svg",
   "contactEmail": "hello@tiktoktranscript.net",
   "attribution": false,
-  "freeFirstLaunch": {
-    "reason": "accounts_missing",
-    "deferred": [
-      "google_sign_in"
-    ]
-  },
   "analyticsTags": {
     "ga4": "G-HCP6JVX97F",
     "clarity": "zqmpe4yj8i",

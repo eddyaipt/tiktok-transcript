@@ -53,6 +53,7 @@ img { max-width: 100%; }
 .nav { display: flex; gap: 1rem; margin-left: 0.5rem; }
 .nav a { color: var(--text); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
 .nav a[aria-current="page"] { color: var(--accent); }
+.nav-account { display: none !important; margin-top: 0.35rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
 .menu { display: none; }
 
 .foot {
@@ -100,6 +101,11 @@ img { max-width: 100%; }
 .btn.primary:active, button.primary:active { background: #c9d84e; }
 .btn.ghost { background: var(--surface); color: var(--text); }
 .btn.ghost:hover { background: #245860; }
+.btn.alt { background: var(--surface-alt); color: var(--text); border: 1px solid var(--line); }
+.btn.alt:hover { background: #143940; }
+.checkout-banner { margin: 0.85rem 0; padding: 0.75rem 1rem; border-radius: var(--radius-control); background: var(--surface); border: 1px solid var(--line); max-width: 68ch; }
+.checkout-banner.ok { border-color: var(--accent); background: rgba(226, 242, 107, 0.1); }
+.checkout-banner a { color: var(--accent); }
 
 /* ---------------- Hero & Prototype Tool Shell ---------------- */
 .hero-center {
@@ -775,7 +781,9 @@ th:first-child, td:first-child { min-width: 11rem; }
 }
 @media (max-width: 720px) {
   .nav { display: none; }
-  .nav.open { display: flex; flex-direction: column; position: absolute; right: 1rem; top: 3.4rem; background: var(--surface); padding: 0.5rem 0.8rem; border-radius: 12px; z-index: 5; }
+  .nav.open { display: flex; flex-direction: column; position: absolute; right: 1rem; top: 3.4rem; background: var(--surface); padding: 0.75rem 1rem; border-radius: 12px; border: 1px solid var(--line); z-index: 40; min-width: 220px; }
+  .nav-account { display: grid !important; }
+  .header-account { display: none !important; }
   .menu { display: inline-flex; margin-left: auto; min-height: 44px; min-width: 44px; background: transparent; color: var(--text); border: 2px solid var(--line); border-radius: 8px; }
   .bar { position: relative; }
 }

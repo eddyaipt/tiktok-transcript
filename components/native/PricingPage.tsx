@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { NativeRouteProps } from "./registry";
 import { PageShell } from "./PageShell";
+import { refreshAccount, useAccount } from "@/components/AccountArea";
 import pricing from "@/content/pricing.json";
 
 type Item = { title: string; body: string };
@@ -20,10 +21,17 @@ const ENTRY = "Get Creator — $9/month";
 const CTA: Record<string, string> = {
   Free: "Start free on this device",
   Creator: ENTRY,
-  "Creator yearly": ENTRY,
-  Studio: ENTRY,
-  "Studio yearly": ENTRY,
-  "200 minutes": ENTRY,
+  "Creator yearly": "Get Creator — $90/year",
+  Studio: "Get Studio — $15/month",
+  "Studio yearly": "Get Studio — $150/year",
+  "200 minutes": "Buy 200 minutes — $19",
+};
+const PLAN_IDS: Record<string, string> = {
+  Creator: "creator",
+  "Creator yearly": "creator-annual",
+  Studio: "studio",
+  "Studio yearly": "studio-annual",
+  "200 minutes": "pack-200",
 };
 const PRICES: Record<string, string> = {
   Creator: "$9",
@@ -55,6 +63,45 @@ function rich(text: string) {
 
 export function PricingPage({ route, config }: NativeRouteProps) {
   const [period, setPeriod] = useState<"month" | "year">("month");
+  const [checkoutBanner, setCheckoutBanner] = useState<{ kind: "ok" | "note"; text: string } | null>(null);
+  const account = useAccount();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("checkout");
+    if (status === "cancel") {
+      setCheckoutBanner({ kind: "note", text: "Checkout was canceled. You were not charged and can choose a plan anytime." });
+      return;
+    }
+    if (status !== "success") return;
+    let active = true;
+    setCheckoutBanner({ kind: "ok", text: "Confirming your Waffo checkout and updating your account..." });
+    fetch("/api/pay/confirm", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", accept: "application/json" },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(async (data) => {
+        await refreshAccount();
+        if (!active) return;
+        const plan = data?.planName || data?.plan;
+        setCheckoutBanner({
+          kind: "ok",
+          text: plan && plan !== "Free" && plan !== "free"
+            ? `Payment confirmed — your ${plan} plan is now active.`
+            : "Payment received — if your plan does not appear right away, refresh once or open Manage subscription.",
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setCheckoutBanner({ kind: "note", text: "Returned from checkout. Refresh the page if your updated plan has not appeared yet." });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const sections = (pricing.sections ?? []) as Section[];
   const plans = sections.find((s) => s.id === "plans");
   const comparison = sections.find((s) => s.id === "comparison");
@@ -84,6 +131,27 @@ export function PricingPage({ route, config }: NativeRouteProps) {
         <div className="wrap">
           <h2 id="plans-h">{plans?.title}</h2>
           <p>{plans?.body}</p>
+          <p className="entry">
+            Cancel anytime via{" "}
+            <a href="/api/pay/portal" data-shipsite-billing-portal="true">
+              Manage subscription
+            </a>
+            {" "}·{" "}
+            <a href="/refund/">Refund policy</a>
+          </p>
+          {checkoutBanner ? (
+            <p className={`checkout-banner ${checkoutBanner.kind}`} role="status">
+              {checkoutBanner.text}
+            </p>
+          ) : null}
+          {account.status === "signed-in" && account.subscription ? (
+            <p className="checkout-banner ok">
+              Current plan: <strong>{account.plan}</strong> ·{" "}
+              <a href="/api/pay/portal" data-shipsite-billing-portal="true">
+                Manage or cancel subscription
+              </a>
+            </p>
+          ) : null}
           <div className="bill-toggle" role="group" aria-label="Billing period">
             <button
               type="button"
@@ -202,11 +270,16 @@ function PlanCard({
       {showOffer ? <p className="entry">Entry offer: {ENTRY}</p> : null}
       {note ? <p className="entry">{note}</p> : null}
       {href ? (
-        <a className="btn" href={href}>{label}</a>
+        <a className="btn alt" href={href}>{label}</a>
       ) : (
-        <button type="button" className="btn" disabled={paid} aria-disabled={paid || undefined}>
-          {paid ? `${label} — Coming soon` : label}
-        </button>
+        <a
+          className="btn primary"
+          href={`/api/pay/checkout?plan=${encodeURIComponent(PLAN_IDS[item.title] ?? "creator")}`}
+          data-shipsite-checkout="true"
+          data-product={PLAN_IDS[item.title] ?? "creator"}
+        >
+          {label}
+        </a>
       )}
     </article>
   );

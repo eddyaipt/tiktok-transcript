@@ -112,10 +112,32 @@ export function cacheControlFor(pathname, status) {
   return (status === 200 || status === 304) && (pathname.startsWith("/_next/static/") || pathname.startsWith("/__shipsite/static/")) ? "public, max-age=31536000, immutable" : null;
 }
 
-import { authLogout, authMe, finishGoogle, startGoogle } from "./backend/google-auth.mjs";
+import { authConfig, authLogout, authMe, finishGoogle, sessionFromRequest, startGoogle } from "./backend/google-auth.mjs";
+import { accountEntitlements, confirmCheckout, payStatus, payWebhook, PLAN_CATALOG, startCheckout, startPortal } from "./backend/waffo-payments.mjs";
 
 const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+
+function apiWantsJson(request) {
+  if (request.method === "POST") return true;
+  const accept = request.headers.get("accept") || "";
+  const dest = request.headers.get("sec-fetch-dest") || "";
+  if (dest === "document") return false;
+  if (accept.includes("application/json") && !accept.includes("text/html")) return true;
+  if (request.headers.get("x-requested-with")) return true;
+  return false;
+}
+
+function payErrorHtml(title, detail, backHref = "/pricing/") {
+  const esc = (v) => String(v || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  return new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#12343a;color:#f3efe4;font:16px/1.6 system-ui,sans-serif;padding:24px}main{max-width:34rem;background:#1c464d;border:1px solid #2f5c63;border-radius:14px;padding:24px}h1{margin:0 0 8px;font-size:1.35rem}p{color:#c9d5cf;margin:0 0 16px}a{display:inline-block;background:#e2f26b;color:#142226;text-decoration:none;font-weight:650;padding:10px 18px;border-radius:10px}</style></head><body><main><h1>${esc(title)}</h1><p>${esc(detail)}</p><a href="${esc(backHref)}">Back to pricing</a></main></body></html>`,
+    { status: 502, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
+  );
+}
 
 function stampMs(sec) {
   const ms = Math.max(0, Math.round(Number(sec) * 1000));
@@ -537,24 +559,80 @@ async function api(request, env, url) {
     return handleContact(request, env, url);
   }
   if (path === "/api/pay/plan") {
+    const session = await sessionFromRequest(request, env).catch(() => null);
+    const current = session?.email ? await accountEntitlements(env, session.email) : { plan: "free", planName: "Free", subscription: false, status: "free", minutes: 0, currentPeriodEnd: null };
     return json({
       project: env.SHIPSITE_PROJECT_ID ?? null,
-      plans: [
-        { id: "free", priceUsd: 0, minutes: 0 },
-        { id: "creator", priceUsd: 9, period: "month", minutes: 600 },
-        { id: "creator-annual", priceUsd: 90, period: "year", minutes: 600 },
-        { id: "studio", priceUsd: 15, period: "month", minutes: 1200 },
-        { id: "studio-annual", priceUsd: 150, period: "year", minutes: 1200 },
-        { id: "pack-200", priceUsd: 19, period: "once", minutes: 200 },
-      ],
+      current,
+      plans: Object.values(PLAN_CATALOG).map((p) => ({
+        id: p.id,
+        name: p.name,
+        priceUsd: p.priceUsd,
+        ...(p.period ? { period: p.period } : {}),
+        minutes: p.minutes,
+      })),
     });
   }
   if (path === "/api/pay/status") {
-    const key = env.PAYMENT_SECRET_KEY || "";
-    return json({ keysBound: Boolean(key), mode: env.SHIPSITE_ENVIRONMENT === "production" ? "live" : "test", provider: "waffo", project: env.SHIPSITE_PROJECT_ID ?? null, store: "STO_58GUJQx5f7olZ7p3w3C9BG", products: [] });
+    return json(payStatus(env));
   }
   if (path === "/api/pay/checkout") {
-    return new Response("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Plans are not on sale</title></head><body><main><h1>Plans are not on sale yet</h1><p>The free transcript on your device is available now. Paid plans open when checkout is connected.</p><p><a href=\"/\">Back to the transcript tool</a></p></main></body></html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+    const jsonMode = apiWantsJson(request);
+    let planKey = url.searchParams.get("plan") || url.searchParams.get("product") || url.searchParams.get("productId") || "";
+    if (request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      if (body && typeof body === "object") {
+        planKey = String(body.plan || body.productId || body.product || planKey || "");
+      }
+    }
+    const session = await sessionFromRequest(request, env);
+    if (!session || !session.email) {
+      const returnPath = planKey ? `/api/pay/checkout?plan=${encodeURIComponent(planKey)}` : "/pricing/";
+      const loginUrl = `/api/auth/google/start?returnTo=${encodeURIComponent(returnPath)}`;
+      if (jsonMode) return json({ error: "auth_required", signInUrl: loginUrl }, 401);
+      return new Response(null, { status: 302, headers: { Location: loginUrl, "cache-control": "no-store" } });
+    }
+    const res = await startCheckout(env, planKey, session, url.origin);
+    if (!res.ok) {
+      if (jsonMode) return json({ error: res.error, detail: res.detail }, res.status || 400);
+      return payErrorHtml("Checkout is not ready", res.detail || "Unable to start Waffo checkout right now.");
+    }
+    if (jsonMode) return json({ url: res.checkoutUrl, sessionId: res.sessionId, plan: res.plan, mode: res.mode });
+    return new Response(null, { status: 302, headers: { Location: res.checkoutUrl, "cache-control": "no-store" } });
+  }
+  if (path === "/api/pay/return") {
+    const state = url.searchParams.get("checkout") || "success";
+    const plan = url.searchParams.get("plan") || "";
+    const target = `/pricing/?checkout=${encodeURIComponent(state)}${plan ? `&plan=${encodeURIComponent(plan)}` : ""}`;
+    return new Response(null, { status: 302, headers: { Location: target, "cache-control": "no-store" } });
+  }
+  if (path === "/api/pay/confirm") {
+    const session = await sessionFromRequest(request, env);
+    if (!session || !session.email) return json({ error: "auth_required" }, 401);
+    const ent = await confirmCheckout(env, session.email);
+    if (ent?.error) return json(ent, ent.status || 400);
+    return json({ ok: true, ...ent });
+  }
+  if (path === "/api/pay/portal") {
+    const jsonMode = apiWantsJson(request);
+    const session = await sessionFromRequest(request, env);
+    if (!session || !session.email) {
+      const loginUrl = `/api/auth/google/start?returnTo=${encodeURIComponent("/api/pay/portal")}`;
+      if (jsonMode) return json({ error: "auth_required", signInUrl: loginUrl }, 401);
+      return new Response(null, { status: 302, headers: { Location: loginUrl, "cache-control": "no-store" } });
+    }
+    const res = await startPortal(env, session.email);
+    if (!res.ok) {
+      if (jsonMode) return json({ error: res.error, detail: res.detail }, res.status || 400);
+      return payErrorHtml("Billing portal unavailable", res.detail || "Unable to open the billing portal right now.");
+    }
+    if (jsonMode) return json({ url: res.portalUrl, portalUrl: res.portalUrl, mode: res.mode });
+    return new Response(null, { status: 302, headers: { Location: res.portalUrl, "cache-control": "no-store" } });
+  }
+  if (path === "/api/pay/webhook") {
+    const res = await payWebhook(request, env);
+    if (res?.error) return json(res, res.status || 400);
+    return json(res, 200);
   }
   if (path === "/api/transcript/link" && request.method === "POST") {
     return handleLinkTranscript(request);
@@ -568,6 +646,7 @@ async function api(request, env, url) {
   if (path.startsWith("/api/transcript/cloud/")) {
     return cloudStatus(path.slice("/api/transcript/cloud/".length), env);
   }
+  if (path === "/api/auth/config") return authConfig(env);
   if (path === "/api/auth/google/start") return startGoogle(request, env, url);
   if (path === "/api/auth/google/callback") return finishGoogle(request, env, url);
   if (path === "/api/auth/me") return authMe(request, env);
@@ -596,7 +675,7 @@ export default {
     // names an honest type and the 404 stays diagnosable as a 404.
     if (!headers.has("Content-Type")) headers.set("Content-Type", "text/plain; charset=utf-8");
     const preview = env.SHIPSITE_ENVIRONMENT === "preview";
-    headers.set("Content-Security-Policy", `base-uri 'self'; object-src 'none'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors ${preview ? "https://shipsite.ai https://www.shipsite.ai" : "'none'"}; form-action 'self' https://accounts.google.com https://pancake.waffo.ai`);
+    headers.set("Content-Security-Policy", `base-uri 'self'; object-src 'none'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors ${preview ? "https://shipsite.ai https://www.shipsite.ai" : "'none'"}; form-action 'self' https://accounts.google.com https://pancake.waffo.ai https://checkout.waffo.ai`);
     headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
     headers.set("X-Content-Type-Options", "nosniff");
     if (!preview) headers.set("X-Frame-Options", "DENY");
