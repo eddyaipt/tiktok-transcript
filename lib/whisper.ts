@@ -2,72 +2,86 @@
 
 type Progress = { ratio: number; detail: string };
 
-type Chunk = { text?: string; timestamp?: [number, number | null] };
+type WorkerChunk = { text?: string; timestamp?: [number, number | null] };
 
-type Asr = (audio: Float32Array, opts: Record<string, unknown>) => Promise<{ text?: string; chunks?: Chunk[] }>;
+type WorkerResponse = {
+  id: number;
+  ok?: boolean;
+  type?: string;
+  phase?: string;
+  error?: string;
+  result?: { text?: string; chunks?: WorkerChunk[] };
+};
 
-let pipelinePromise: Promise<Asr> | null = null;
+const MAX_SLICE_SAMPLES = 16000 * 115;
 
-/**
- * The merged decoder is 30 MB, over the 25 MB static-file limit, so the build
- * stores it as parts. Rejoin them and answer the local model fetch from memory.
- */
-async function installDecoder(): Promise<void> {
-  const metaRes = await fetch("/runtime/whisper/Xenova/whisper-tiny.en/onnx/decoder.json");
-  if (!metaRes.ok) throw new Error("decoder_manifest");
-  const meta = (await metaRes.json()) as { parts: string[] };
-  const chunks = await Promise.all(
-    meta.parts.map(async (name) => {
-      const res = await fetch(`/runtime/whisper/Xenova/whisper-tiny.en/onnx/${name}`);
-      if (!res.ok) throw new Error("decoder_part");
-      return new Uint8Array(await res.arrayBuffer());
-    }),
-  );
-  const total = chunks.reduce((n, c) => n + c.byteLength, 0);
-  const joined = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    joined.set(chunk, offset);
-    offset += chunk.byteLength;
+let workerInstance: Worker | null = null;
+let loadPromise: Promise<Worker> | null = null;
+let nextId = 1;
+const pending = new Map<
+  number,
+  { resolve: (msg: WorkerResponse) => void; reject: (err: Error) => void; onProgress?: () => void }
+>();
+
+function resetWorker(): void {
+  if (workerInstance) {
+    workerInstance.terminate();
+    workerInstance = null;
   }
-  const original = globalThis.fetch.bind(globalThis);
-  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (href.includes("decoder_model_merged_quantized.onnx")) {
-      return new Response(joined, { status: 200, headers: { "content-type": "application/octet-stream" } });
-    }
-    return original(input, init);
-  };
+  loadPromise = null;
+  for (const entry of pending.values()) {
+    entry.reject(new Error("worker_reset"));
+  }
+  pending.clear();
 }
 
-async function loadPipeline(): Promise<Asr> {
-  if (pipelinePromise) return pipelinePromise;
-  pipelinePromise = (async () => {
-    const t = await import("@xenova/transformers");
-    t.env.allowRemoteModels = false;
-    t.env.allowLocalModels = true;
-    // A relative path, not an absolute URL: an http URL is treated as remote
-    // and refused when remote models are off.
-    t.env.localModelPath = "runtime/whisper/";
-    t.env.backends.onnx.wasm.wasmPaths = "/runtime/ort/";
-    t.env.backends.onnx.wasm.numThreads = 1;
-    await installDecoder();
-    const model = await t.WhisperForConditionalGeneration.from_pretrained("Xenova/whisper-tiny.en", {
-      quantized: true,
+function getWorker(): Promise<Worker> {
+  if (loadPromise) return loadPromise;
+  loadPromise = (async () => {
+    const worker = new Worker("/__shipsite/media/worker.mjs", { type: "module" });
+    worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+      const msg = event.data;
+      if (!msg || typeof msg.id !== "number") return;
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      if (msg.type === "progress") {
+        entry.onProgress?.();
+        return;
+      }
+      pending.delete(msg.id);
+      if (msg.ok === false) {
+        entry.reject(new Error(msg.error || "worker_error"));
+      } else {
+        entry.resolve(msg);
+      }
+    };
+    worker.onerror = () => {
+      resetWorker();
+    };
+    workerInstance = worker;
+    const id = nextId++;
+    await new Promise<WorkerResponse>((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      worker.postMessage({ id, type: "load" });
     });
-    const tokenizer = await t.AutoTokenizer.from_pretrained("Xenova/whisper-tiny.en");
-    const processor = await t.AutoProcessor.from_pretrained("Xenova/whisper-tiny.en");
-    return new t.AutomaticSpeechRecognitionPipeline({
-      task: "automatic-speech-recognition",
-      model,
-      tokenizer,
-      processor,
-    }) as unknown as Asr;
+    return worker;
   })();
-  pipelinePromise.catch(() => {
-    pipelinePromise = null;
+  loadPromise.catch(() => {
+    resetWorker();
   });
-  return pipelinePromise;
+  return loadPromise;
+}
+
+function runWorkerSlice(
+  worker: Worker,
+  audio: Float32Array,
+  onProgress?: () => void,
+): Promise<WorkerResponse> {
+  const id = nextId++;
+  return new Promise<WorkerResponse>((resolve, reject) => {
+    pending.set(id, { resolve, reject, onProgress });
+    worker.postMessage({ id, audio }, [audio.buffer]);
+  });
 }
 
 /**
@@ -129,8 +143,8 @@ async function decodeToPcm(file: File): Promise<Float32Array> {
   const ctx = new Ctx();
   try {
     const raw = await file.arrayBuffer();
-  if (raw.byteLength < 12) throw new Error("no_audio");
-  const decoded = await ctx.decodeAudioData(raw.slice(0));
+    if (raw.byteLength < 12) throw new Error("no_audio");
+    const decoded = await ctx.decodeAudioData(raw.slice(0));
     const length = Math.max(1, Math.ceil(decoded.duration * rate));
     const offline = new OfflineAudioContext(1, length, rate);
     const source = offline.createBufferSource();
@@ -190,24 +204,56 @@ async function fileTo16k(file: File): Promise<Float32Array> {
   return audio;
 }
 
-export async function transcribeMedia(file: File, onProgress: (p: Progress) => void): Promise<{ start: number; end: number; text: string }[]> {
-  onProgress({ ratio: 0.04, detail: "Reading the file" });
+export async function transcribeMedia(
+  file: File,
+  onProgress: (p: Progress) => void,
+): Promise<{ start: number; end: number; text: string }[]> {
+  onProgress({ ratio: 0.12, detail: "Decoding audio track…" });
   const audio = await fileTo16k(file);
-  onProgress({ ratio: 0.12, detail: "Loading the speech model" });
-  const pipe = await loadPipeline();
-  onProgress({ ratio: 0.3, detail: "Transcribing" });
-  const out = await pipe(audio, { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 });
-  const chunks = out.chunks ?? [];
-  const lines = chunks
-    .map((c) => ({
-      start: c.timestamp?.[0] ?? 0,
-      end: c.timestamp?.[1] ?? (c.timestamp?.[0] ?? 0) + 2,
-      text: (c.text ?? "").replace(/\s+/g, " ").trim(),
-    }))
-    .filter((l) => l.text.length > 0);
-  if (!lines.length && (out.text ?? "").trim()) {
-    lines.push({ start: 0, end: audio.length / 16000, text: (out.text ?? "").replace(/\s+/g, " ").trim() });
+  onProgress({ ratio: 0.35, detail: "Loading on-device Whisper model…" });
+  const worker = await getWorker();
+
+  const allLines: { start: number; end: number; text: string }[] = [];
+  const totalSamples = audio.length;
+  const totalSlices = Math.max(1, Math.ceil(totalSamples / MAX_SLICE_SAMPLES));
+
+  for (let i = 0; i < totalSlices; i++) {
+    const startSample = i * MAX_SLICE_SAMPLES;
+    const endSample = Math.min(totalSamples, startSample + MAX_SLICE_SAMPLES);
+    const slice = audio.slice(startSample, endSample);
+    const offsetSec = startSample / 16000;
+    const baseRatio = 0.4 + (i / totalSlices) * 0.52;
+    onProgress({ ratio: baseRatio, detail: "Scanning audio stream for speech…" });
+
+    try {
+      const res = await runWorkerSlice(worker, slice, () => {
+        onProgress({ ratio: Math.min(0.95, baseRatio + 0.15), detail: "Transcribing speech with Whisper…" });
+      });
+      const out = res.result;
+      const chunks = out?.chunks ?? [];
+      for (const c of chunks) {
+        const text = (c.text ?? "").replace(/\s+/g, " ").trim();
+        if (!text) continue;
+        const st = (c.timestamp?.[0] ?? 0) + offsetSec;
+        const en = (c.timestamp?.[1] ?? (c.timestamp?.[0] ?? 0) + 2) + offsetSec;
+        allLines.push({ start: st, end: Math.max(en, st), text });
+      }
+      if (!chunks.length && (out?.text ?? "").trim()) {
+        allLines.push({
+          start: offsetSec,
+          end: endSample / 16000,
+          text: (out?.text ?? "").replace(/\s+/g, " ").trim(),
+        });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg === "No speech detected") {
+        continue;
+      }
+      throw err;
+    }
   }
-  onProgress({ ratio: 1, detail: "Done" });
-  return lines;
+
+  onProgress({ ratio: 1, detail: "Formatting TXT, SRT & VTT cues…" });
+  return allLines;
 }
