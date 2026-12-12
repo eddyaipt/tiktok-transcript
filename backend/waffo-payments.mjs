@@ -270,6 +270,7 @@ export async function startCheckout(env, planKey, buyer, origin) {
       currency: "USD",
       buyerIdentity: email,
       buyerEmail: email,
+      buyerEmailImmutable: true,
       successUrl,
       cancelUrl,
       metadata: {
@@ -400,6 +401,71 @@ async function applyOrderState(env, { orderId, email, plan, productId, status, a
   }
 }
 
+function matchPlanFromAmount(billingPeriod, amountValue) {
+  const amount = Number(amountValue);
+  if (!Number.isFinite(amount)) return null;
+  const bp = String(billingPeriod || "").toLowerCase();
+  const period = bp === "monthly" ? "month" : bp === "yearly" ? "year" : bp;
+  for (const plan of Object.values(PLAN_CATALOG)) {
+    if (!plan.productIds) continue;
+    if (period && plan.period === period && Math.abs(plan.priceUsd - amount) < 0.01) {
+      return plan;
+    }
+    if (!period && !plan.isSubscription && Math.abs(plan.priceUsd - amount) < 0.01) {
+      return plan;
+    }
+  }
+  return null;
+}
+
+export async function ensureWebhook(env, origin) {
+  const { client, cred } = makeWaffoClient(env);
+  if (!client || !origin) return { ok: false, reason: "no_client" };
+  const targetUrl = `${origin}/api/pay/webhook`;
+  const testMode = cred.environment !== "prod";
+  try {
+    const res = await client.graphql.query({
+      query: `query ($id: String!) {
+        store(id: $id) {
+          storeWebhooks {
+            id
+            channel
+            url
+            testMode
+          }
+        }
+      }`,
+      variables: { id: SHARED_STORE_ID },
+    });
+    const list = Array.isArray(res?.data?.store?.storeWebhooks) ? res.data.store.storeWebhooks : [];
+    const exists = list.some((w) => w?.channel === "http" && w?.url === targetUrl && Boolean(w?.testMode) === testMode);
+    if (exists) return { ok: true, existed: true, url: targetUrl, testMode };
+    const created = await client.webhooks.add({
+      storeId: SHARED_STORE_ID,
+      channel: "http",
+      url: targetUrl,
+      events: [
+        "order.completed",
+        "subscription.activated",
+        "subscription.payment_succeeded",
+        "subscription.renewed",
+        "subscription.recovered",
+        "subscription.plan_changed",
+        "subscription.canceling",
+        "subscription.uncanceled",
+        "subscription.canceled",
+        "subscription.past_due",
+        "refund.succeeded",
+      ],
+      testMode,
+    });
+    return { ok: true, created: true, id: created?.webhook?.id || null, url: targetUrl, testMode };
+  } catch (err) {
+    console.warn(`waffo ensureWebhook failed: ${err?.message || err}`);
+    return { ok: false, error: String(err?.message || err) };
+  }
+}
+
 export async function confirmCheckout(env, email) {
   const normalized = String(email || "").trim().toLowerCase();
   if (!normalized) {
@@ -412,78 +478,103 @@ export async function confirmCheckout(env, email) {
         query: `query ($storeId: String!) {
           subscriptionOrders(storeId: $storeId) {
             id
-            status
             buyerEmail
-            merchantProvidedBuyerIdentity
-            productId
+            status
+            billingPeriod
             currentPeriodEnd
+            createdAt
+            subscriptionProduct {
+              id
+              name
+            }
+            priceSnapshot {
+              currency
+              regularPhase { total }
+              specialPhase { total }
+            }
           }
         }`,
         variables: { storeId: SHARED_STORE_ID },
       });
       const subOrders = Array.isArray(subRes?.data?.subscriptionOrders) ? subRes.data.subscriptionOrders : [];
-      const matchingSubs = subOrders.filter((o) => {
-        const be = String(o?.buyerEmail || "").trim().toLowerCase();
-        const bi = String(o?.merchantProvidedBuyerIdentity || "").trim().toLowerCase();
-        return be === normalized || bi === normalized;
-      });
+      const matchingSubs = subOrders.filter((o) => String(o?.buyerEmail || "").trim().toLowerCase() === normalized);
       matchingSubs.sort((a, b) => {
-        const score = (s) => (s === "active" ? 3 : s === "canceling" ? 2 : s === "past_due" ? 1 : 0);
-        return score(String(b?.status || "").toLowerCase()) - score(String(a?.status || "").toLowerCase());
+        const score = (s) => (s === "active" ? 4 : s === "canceling" ? 3 : s === "trialing" ? 2 : s === "past_due" ? 1 : 0);
+        const diff = score(String(b?.status || "").toLowerCase()) - score(String(a?.status || "").toLowerCase());
+        if (diff !== 0) return diff;
+        return String(b?.createdAt || "").localeCompare(String(a?.createdAt || ""));
       });
+      const PAID_SUB = new Set(["active", "canceling", "trialing", "past_due", "completed", "complete", "paid", "succeeded"]);
       for (const order of matchingSubs) {
-        const plan = resolvePlan(order.productId);
+        const st = String(order?.status || "").toLowerCase();
+        if (!PAID_SUB.has(st)) continue;
+        const prodId = order?.subscriptionProduct?.id || "";
+        const snap = order?.priceSnapshot || {};
+        const amount = snap?.regularPhase?.total ?? snap?.specialPhase?.total;
+        const plan = resolvePlan(prodId) || matchPlanFromAmount(order?.billingPeriod, amount);
         if (!plan) continue;
         await applyOrderState(env, {
           orderId: order.id,
           email: normalized,
           plan,
-          productId: order.productId,
-          status: String(order.status || "active").toLowerCase(),
+          productId: prodId || productIdForPlan(plan, cred.mode) || "",
+          status: st === "trialing" ? "active" : st,
+          amount,
+          currency: snap?.currency || "USD",
           currentPeriodEnd: order.currentPeriodEnd || null,
           environment: cred.environment,
+          eventType: "subscription.activated",
         });
         break;
       }
-    } catch {
-      // Fall back cleanly to webhook/D1 state or customer GraphQL check below.
+    } catch (err) {
+      console.warn(`waffo subscriptionOrders lookup failed: ${err?.message || err}`);
     }
 
     try {
-      const { token } = await client.auth.issueSessionToken({
-        storeId: SHARED_STORE_ID,
-        buyerIdentity: normalized,
-      });
-      if (token) {
-        const customer = client.customer(token, { environment: cred.environment });
-        const custRes = await customer.graphql.query({
-          query: `query {
-            orders {
+      const otRes = await client.graphql.query({
+        query: `query ($storeId: String!) {
+          onetimeOrders(storeId: $storeId) {
+            id
+            buyerEmail
+            currency
+            status
+            createdAt
+            onetimeProduct {
               id
-              status
-              productId
+              name
             }
-          }`,
-        });
-        const custOrders = Array.isArray(custRes?.data?.orders) ? custRes.data.orders : [];
-        for (const order of custOrders) {
-          const st = String(order?.status || "").toLowerCase();
-          const plan = resolvePlan(order?.productId);
-          if (!plan) continue;
-          if (st === "completed" || st === "active" || st === "canceling") {
-            await applyOrderState(env, {
-              orderId: order.id,
-              email: normalized,
-              plan,
-              productId: order.productId,
-              status: st,
-              environment: cred.environment,
-            });
+            priceSnapshot {
+              currency
+              total
+            }
           }
-        }
+        }`,
+        variables: { storeId: SHARED_STORE_ID },
+      });
+      const otOrders = Array.isArray(otRes?.data?.onetimeOrders) ? otRes.data.onetimeOrders : [];
+      for (const order of otOrders) {
+        if (String(order?.buyerEmail || "").trim().toLowerCase() !== normalized) continue;
+        const st = String(order?.status || "").toLowerCase();
+        if (st !== "completed" && st !== "paid" && st !== "succeeded") continue;
+        const prodId = order?.onetimeProduct?.id || "";
+        const amount = order?.priceSnapshot?.total;
+        const plan = resolvePlan(prodId) || matchPlanFromAmount("", amount);
+        if (!plan) continue;
+        await applyOrderState(env, {
+          orderId: order.id,
+          email: normalized,
+          plan,
+          productId: prodId || productIdForPlan(plan, cred.mode) || "",
+          status: "completed",
+          amount,
+          currency: order?.currency || order?.priceSnapshot?.currency || "USD",
+          environment: cred.environment,
+          eventType: "order.completed",
+        });
       }
-    } catch {
-      // Customer scoped query may be omitted if no customer orders exist yet; webhook + subscription query still apply.
+    } catch (err) {
+      console.warn(`waffo onetimeOrders lookup failed: ${err?.message || err}`);
     }
   }
 

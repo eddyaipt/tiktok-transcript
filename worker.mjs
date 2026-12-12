@@ -113,7 +113,7 @@ export function cacheControlFor(pathname, status) {
 }
 
 import { authConfig, authLogout, authMe, finishGoogle, sessionFromRequest, startGoogle } from "./backend/google-auth.mjs";
-import { accountEntitlements, confirmCheckout, payStatus, payWebhook, PLAN_CATALOG, startCheckout, startPortal } from "./backend/waffo-payments.mjs";
+import { accountEntitlements, confirmCheckout, ensureWebhook, payStatus, payWebhook, PLAN_CATALOG, startCheckout, startPortal } from "./backend/waffo-payments.mjs";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -560,7 +560,11 @@ async function api(request, env, url) {
   }
   if (path === "/api/pay/plan") {
     const session = await sessionFromRequest(request, env).catch(() => null);
-    const current = session?.email ? await accountEntitlements(env, session.email) : { plan: "free", planName: "Free", subscription: false, status: "free", minutes: 0, currentPeriodEnd: null };
+    let current = session?.email ? await accountEntitlements(env, session.email) : { plan: "free", planName: "Free", subscription: false, status: "free", minutes: 0, currentPeriodEnd: null };
+    if (session?.email && current.plan === "free") {
+      const refreshed = await confirmCheckout(env, session.email).catch(() => null);
+      if (refreshed && !refreshed.error) current = refreshed;
+    }
     return json({
       project: env.SHIPSITE_PROJECT_ID ?? null,
       current,
@@ -574,7 +578,11 @@ async function api(request, env, url) {
     });
   }
   if (path === "/api/pay/status") {
-    return json(payStatus(env));
+    const status = payStatus(env);
+    if (url.searchParams.get("ensure_webhook") === "1") {
+      status.webhook = await ensureWebhook(env, url.origin);
+    }
+    return json(status);
   }
   if (path === "/api/pay/checkout") {
     const jsonMode = apiWantsJson(request);

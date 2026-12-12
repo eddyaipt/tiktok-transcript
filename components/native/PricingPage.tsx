@@ -144,12 +144,17 @@ export function PricingPage({ route, config }: NativeRouteProps) {
               {checkoutBanner.text}
             </p>
           ) : null}
-          {account.status === "signed-in" && account.subscription ? (
+          {account.status === "signed-in" && (account.subscription || account.plan !== "free") ? (
             <p className="checkout-banner ok">
-              Current plan: <strong>{account.plan}</strong> ·{" "}
-              <a href="/api/pay/portal" data-shipsite-billing-portal="true">
-                Manage or cancel subscription
-              </a>
+              Current plan: <strong>{account.plan.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}</strong>
+              {account.subscription ? (
+                <>
+                  {" "}·{" "}
+                  <a href="/api/pay/portal" data-shipsite-billing-portal="true">
+                    Manage or cancel subscription
+                  </a>
+                </>
+              ) : null}
             </p>
           ) : null}
           <div className="bill-toggle" role="group" aria-label="Billing period">

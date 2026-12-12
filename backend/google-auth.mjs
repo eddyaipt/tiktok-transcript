@@ -3,7 +3,7 @@
 // live in the site's D1 (shipsite_sessions). Free-first pages never link here;
 // the routes turn on by themselves once the client secrets are on the Worker.
 
-import { accountEntitlements } from "./waffo-payments.mjs";
+import { accountEntitlements, confirmCheckout } from "./waffo-payments.mjs";
 
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
@@ -461,7 +461,11 @@ export async function authMe(request, env) {
       picture = row.picture;
     }
   }
-  const ent = await accountEntitlements(env, session.email);
+  let ent = await accountEntitlements(env, session.email);
+  if (ent.plan === "free" && session.email) {
+    const refreshed = await confirmCheckout(env, session.email).catch(() => null);
+    if (refreshed && !refreshed.error) ent = refreshed;
+  }
   return new Response(
     JSON.stringify({
       signedIn: true,
@@ -474,6 +478,7 @@ export async function authMe(request, env) {
       name: session.name,
       sub: session.sub,
       plan: ent.plan,
+      planName: ent.planName,
       subscription: ent.subscription,
       minutes: ent.minutes,
     }),
